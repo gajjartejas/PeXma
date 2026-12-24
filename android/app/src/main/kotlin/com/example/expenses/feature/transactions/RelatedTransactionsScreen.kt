@@ -2,6 +2,11 @@ package com.example.expenses.feature.transactions
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -282,57 +287,61 @@ private fun LinkTransactionSheet(
     val types = RelationshipType.entries.filter { it != RelationshipType.CASHBACK_FOR }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = Dimens.sideInset).navigationBarsPadding().padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text("Link transaction", style = MaterialTheme.typography.titleLarge)
-            PickerField("Relationship", types.map { Option(it, it.label) }, type, { type = it })
-            ChoiceChips(
-                options = listOf(true, false),
-                selected = setOf(thisIsSource),
-                label = { if (it) "This → other" else "Other → this" },
-                onToggle = { thisIsSource = it },
-            )
-            if (type == RelationshipType.REVERSAL_OF) {
-                InfoBanner("Only a reversal can be “Reversal of” another transaction, and it can reverse just one.")
-            }
-            if (event.type == TransactionType.CASHBACK || event.type == TransactionType.PURCHASE) {
-                TextButton(onClick = onOpenCashback) { Text("Linking cashback? Use Link cashback") }
-            }
-            LedgerTextField(
-                query, { query = it }, "Search transactions",
-                trailingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                supporting = if (query.isBlank()) "Recent activity, newest first" else "${candidates.size} found",
-            )
-            RowGroup {
-                if (candidates.isEmpty()) {
-                    Text(
-                        "No transactions match “$query”.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                } else {
-                    LazyColumn(Modifier.heightIn(max = 300.dp)) {
-                        items(candidates, key = { it.id }) { other ->
-                            SelectableEventRow(engine, other, zone, selected = other.id == targetId, onSelect = { targetId = other.id })
-                            HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        // The fields scroll and the Link button stays pinned, so it is reachable with the keyboard open or large text.
+        Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.sideInset).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text("Link transaction", style = MaterialTheme.typography.titleLarge)
+                PickerField("Relationship", types.map { Option(it, it.label) }, type, { type = it })
+                ChoiceChips(
+                    options = listOf(true, false),
+                    selected = setOf(thisIsSource),
+                    label = { if (it) "This → other" else "Other → this" },
+                    onToggle = { thisIsSource = it },
+                )
+                if (type == RelationshipType.REVERSAL_OF) {
+                    InfoBanner("Only a reversal can be “Reversal of” another transaction, and it can reverse just one.")
+                }
+                if (event.type == TransactionType.CASHBACK || event.type == TransactionType.PURCHASE) {
+                    TextButton(onClick = onOpenCashback) { Text("Linking cashback? Use Link cashback") }
+                }
+                LedgerTextField(
+                    query, { query = it }, "Search transactions",
+                    trailingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    supporting = if (query.isBlank()) "Recent activity, newest first" else "${candidates.size} found",
+                )
+                RowGroup {
+                    if (candidates.isEmpty()) {
+                        Text(
+                            "No transactions match “$query”.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 300.dp)) {
+                            items(candidates, key = { it.id }) { other ->
+                                SelectableEventRow(engine, other, zone, selected = other.id == targetId, onSelect = { targetId = other.id })
+                                HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            }
                         }
                     }
                 }
+                LedgerTextField(note, { note = it }, "Note (optional)")
+                if (target != null) {
+                    val targetTitle = engine.row(target).title
+                    val (from, to) = if (thisIsSource) thisTitle to targetTitle else targetTitle to thisTitle
+                    Text(
+                        "$from → ${type.label} → $to",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                submitter.error?.let { ErrorBanner(it) }
             }
-            LedgerTextField(note, { note = it }, "Note (optional)")
-            if (target != null) {
-                val targetTitle = engine.row(target).title
-                val (from, to) = if (thisIsSource) thisTitle to targetTitle else targetTitle to thisTitle
-                Text(
-                    "$from → ${type.label} → $to",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            submitter.error?.let { ErrorBanner(it) }
+            Spacer(Modifier.height(12.dp))
             PrimaryButton(
                 "Link",
                 enabled = target != null,

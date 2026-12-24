@@ -92,7 +92,8 @@ fun LedgerScaffold(
 ) {
     val scrolled by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
     Scaffold(
-        modifier = modifier,
+        // Search screens keep their bottom action above the keyboard.
+        modifier = modifier.imePadding(),
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(

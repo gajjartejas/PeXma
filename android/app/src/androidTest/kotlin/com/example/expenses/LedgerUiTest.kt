@@ -1,11 +1,20 @@
 package com.example.expenses
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.SystemClock
+import android.view.accessibility.AccessibilityWindowInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -31,9 +40,13 @@ import com.example.expenses.data.ExampleLedger
 import com.example.expenses.navigation.ExpensesNavigation
 import com.example.expenses.reporting.ActivityFilter
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import java.io.File
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** Runs the real navigation graph against the real on-device SQLite ledger, seeded with the reference data. */
 abstract class LedgerUiTest {
@@ -75,7 +88,30 @@ abstract class LedgerUiTest {
     protected fun scrollTo(matcher: SemanticsMatcher) {
         if (rule.onAllNodes(matcher).fetchSemanticsNodes().isEmpty()) {
             rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(matcher)
-        } else runCatching { rule.onAllNodes(matcher).onFirst().performScrollTo() }
+        }
+        reveal(matcher)
+    }
+
+    /**
+     * Scrolls the page until the node is fully inside it. performScrollTo moves only the nearest scroller, which for
+     * a chip is its own sideways row, so a tap could land on the bottom bar instead.
+     */
+    private fun reveal(matcher: SemanticsMatcher, index: Int = 0) {
+        repeat(6) {
+            val node = rule.onAllNodes(matcher).fetchSemanticsNodes().getOrNull(index) ?: return
+            val page = generateSequence(node.parent) { it.parent }
+                .firstOrNull { SemanticsProperties.VerticalScrollAxisRange in it.config } ?: return
+            val top = node.positionInRoot.y
+            val bottom = top + node.size.height
+            val view = page.boundsInRoot
+            val distance = when {
+                top < view.top -> top - view.top - 24f
+                bottom > view.bottom -> bottom - view.bottom + 24f
+                else -> return
+            }
+            rule.runOnUiThread { page.config[SemanticsActions.ScrollBy].action!!(0f, distance) }
+            rule.waitForIdle()
+        }
     }
 
     protected fun assertShown(text: String) { scrollTo(hasText(text, substring = true)); waitText(text) }
@@ -93,6 +129,95 @@ abstract class LedgerUiTest {
         rule.onAllNodes(matcher).onFirst().performTextReplacement(value)
         rule.waitForIdle()
     }
+
+    protected val engine get() = container.engine.value!!
+    protected val snapshot get() = engine.snapshot
+
+    /** Fills the [index]th field with this label, for forms that repeat a row. */
+    protected fun fillNth(label: String, index: Int, value: String) {
+        reveal(hasText(label) and hasSetTextAction(), index)
+        val node = rule.onAllNodes(hasText(label) and hasSetTextAction())[index]
+        node.performTextReplacement(value)
+        rule.waitForIdle()
+    }
+
+    /** Taps a row or button containing [text], never a text field that happens to hold the same words. */
+    protected fun choose(text: String) {
+        val matcher = hasText(text, substring = true) and hasClickAction() and !isField
+        rule.waitUntil(8_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        reveal(matcher)
+        rule.onAllNodes(matcher).onFirst().performClick()
+        rule.waitForIdle()
+    }
+
+    /** Opens a dropdown by its label and chooses an option containing [option]. */
+    protected fun pick(label: String, option: String, index: Int = 0) {
+        reveal(hasText(label) and hasClickAction() and isField, index)
+        val field = rule.onAllNodes(hasText(label) and hasClickAction() and isField)[index]
+        field.performClick()
+        val item = hasText(option, substring = true) and hasClickAction() and !isField and hasAnyAncestor(isPopup())
+        rule.waitUntil(8_000) { rule.onAllNodes(item).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(item).onFirst().performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
+    /** Chooses a day of the month already showing in the Material date picker. */
+    protected fun pickDay(label: String, date: LocalDate) {
+        reveal(hasText(label) and isField)
+        val field = rule.onAllNodes(hasText(label) and isField).onFirst()
+        field.performClick()
+        val day = hasText(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH).format(date), substring = true) and hasClickAction()
+        rule.waitUntil(8_000) { rule.onAllNodes(day).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(day).onFirst().performClick()
+        rule.onNodeWithText("OK").performClick()
+        rule.waitForIdle()
+    }
+
+    /** Presses the form's save button and waits for it to close, which only happens after the write commits. */
+    protected fun save(button: String, substring: Boolean = false) {
+        val form = nav.currentBackStackEntry!!.id
+        click(button, substring)
+        rule.waitUntil(8_000) { nav.currentBackStackEntry?.id != form }
+        rule.waitForIdle()
+    }
+
+    /** Presses save on a form that must refuse, and checks that it stays open. */
+    protected fun saveRefused(button: String) {
+        val form = nav.currentBackStackEntry!!.id
+        click(button)
+        SystemClock.sleep(500)
+        rule.waitForIdle()
+        assertEquals("The form should have stayed open", form, nav.currentBackStackEntry!!.id)
+    }
+
+    /**
+     * Checks that a button can really be pressed while typing. Compose test taps go straight to the app and would
+     * succeed even on a button the keyboard covers, so this compares positions on the physical screen.
+     */
+    protected fun assertAboveKeyboard(button: String) {
+        val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS }
+        fun keyboardTop() = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            ?.let { w -> Rect().also(w::getBoundsInScreen).takeIf { it.height() > 200 }?.top }
+        rule.waitUntil("keyboard to open", 8_000) { keyboardTop() != null }
+        SystemClock.sleep(400) // let the layout settle above the keyboard
+        val node = rule.onAllNodes(hasText(button) and hasClickAction() and !isField).fetchSemanticsNodes().firstOrNull()
+            ?: throw AssertionError("“$button” is not on screen")
+        assertTrue("“$button” is squeezed to ${node.size.height}px high", node.size.height >= 48 * container.appContext.resources.displayMetrics.density.toInt())
+        val bottom = node.positionOnScreen.y + node.size.height
+        val top = keyboardTop()!!
+        assertTrue("“$button” ends at $bottom, behind the keyboard that starts at $top", bottom <= top)
+    }
+
+    /** Waits for the published snapshot to satisfy [condition]. */
+    protected fun await(what: String, condition: () -> Boolean) = rule.waitUntil(what, 8_000) { condition() }
+
+    /** True once some field holds exactly [text]. */
+    protected fun fieldHolds(text: String): Boolean = rule.onAllNodes(
+        SemanticsMatcher("field holds $text") { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text },
+    ).fetchSemanticsNodes().isNotEmpty()
+
+    private val isField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
 
     /** Saves a half-size device screenshot to the app's external files, for checking against SCREENS.md. */
     protected fun shot(name: String) {

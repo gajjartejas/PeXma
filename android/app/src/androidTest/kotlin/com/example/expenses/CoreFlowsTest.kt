@@ -15,8 +15,6 @@ import java.time.LocalDate
 
 /** Requirement.md §23 checks through the real screens. */
 class CoreFlowsTest : LedgerUiTest() {
-    private val snapshot get() = container.engine.value!!.snapshot
-
     @Test
     fun referenceNumbersAgreeAcrossScreens() {
         launch()

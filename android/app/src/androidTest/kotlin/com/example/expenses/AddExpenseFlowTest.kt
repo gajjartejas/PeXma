@@ -28,6 +28,8 @@ class AddExpenseFlowTest : LedgerUiTest() {
         click("Add item")
         waitText("Choose an item")
         shot("12-choose-an-item")
+        fill("Search items", "mouse")
+        assertAboveKeyboard("Create item")
         click("Create item")
         fill("Unit price", "2499")
         fill("Item name", title)
