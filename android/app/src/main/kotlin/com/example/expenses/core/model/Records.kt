@@ -32,7 +32,11 @@ data class PaymentSource(
     /** Bank-funded payments must name the payment method on the entry. */
     val needsPaymentMethod get() = type == PaymentSourceType.BANK_ACCOUNT
 
-    val displayName: String get() = if (maskedNumber.isNullOrBlank()) name else "$name ··\u00A0$maskedNumber"
+    /**
+     * For showing only. Android never starts a line with a middle dot, so a long name would split the digits instead.
+     * The invisible U+200C in front of the dots lets them move to the next line together.
+     */
+    val displayName: String get() = if (maskedNumber.isNullOrBlank()) name else "$name \u200C··\u00A0$maskedNumber"
 }
 
 data class PaymentMethod(

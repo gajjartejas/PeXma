@@ -60,10 +60,10 @@ class CoreFlowsTest : LedgerUiTest() {
         go(MoreRoute)
         click("Remove example ledger")
         click("Remove example")
+        // Look for the message first: it covers the last row, and on a slow device it is gone before the totals change.
+        waitText("Example ledger removed")
         rule.waitUntil(8_000) { !ExampleLedger.isLoaded(snapshot) }
         assertTrue(snapshot.events.none { ExampleLedger.owns(it.id) } && snapshot.expenses.none { ExampleLedger.owns(it.id) })
-        // The confirmation message covers the last row until it goes away.
-        waitText("Example ledger removed")
         rule.mainClock.advanceTimeBy(5_000)
         rule.waitUntil(8_000) { rule.onAllNodes(hasText("Example ledger removed")).fetchSemanticsNodes().isEmpty() }
         click("Load example ledger")
