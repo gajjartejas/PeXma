@@ -23,7 +23,32 @@ object Iso {
     private val instantFormat = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)
 
     fun instant(value: Instant): String = instantFormat.format(value)
-    fun parseInstant(value: String): Instant = Instant.parse(value)
+
+    /** Reads the stored form directly, since a large ledger holds hundreds of thousands of them. Other forms still work. */
+    fun parseInstant(value: String): Instant {
+        fun number(from: Int, to: Int): Int {
+            var n = 0
+            for (i in from until to) {
+                val digit = value[i] - '0'
+                if (digit !in 0..9) return -1
+                n = n * 10 + digit
+            }
+            return n
+        }
+        if (value.length != 24 || value[4] != '-' || value[7] != '-' || value[10] != 'T' || value[13] != ':' || value[16] != ':' || value[19] != '.' || value[23] != 'Z') return Instant.parse(value)
+        val year = number(0, 4)
+        val month = number(5, 7)
+        val day = number(8, 10)
+        val hour = number(11, 13)
+        val minute = number(14, 16)
+        val second = number(17, 19)
+        val millis = number(20, 23)
+        if (year < 0 || month !in 1..12 || day !in 1..28 && !isDay(year, month, day) || hour !in 0..23 || minute !in 0..59 || second !in 0..59 || millis < 0) return Instant.parse(value)
+        return Instant.ofEpochSecond(LocalDate.of(year, month, day).toEpochDay() * 86_400 + hour * 3_600 + minute * 60 + second, millis * 1_000_000L)
+    }
+
+    private fun isDay(year: Int, month: Int, day: Int) = day in 1..java.time.YearMonth.of(year, month).lengthOfMonth()
+
     fun date(value: LocalDate): String = value.toString()
     fun parseDate(value: String): LocalDate = LocalDate.parse(value.take(10))
 }

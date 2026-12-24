@@ -39,10 +39,11 @@ export class Context {
     return new Engine(this.cache.get());
   }
 
-  /** Attachments that were synced before their file was. */
+  /** Attachments that were synced before their file was, except those too large to be accepted. */
   missingFiles(limit: number): string[] {
-    return this.engine()
-      .data.attachments.filter((row) => !this.files.has(row.id))
+    return this.sql
+      .all<{ id: string }>('SELECT id FROM attachment WHERE size_bytes <= ? ORDER BY created_at', this.config.maxUploadBytes)
+      .filter((row) => !this.files.has(row.id))
       .slice(0, limit)
       .map((row) => row.id);
   }

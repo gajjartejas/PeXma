@@ -34,6 +34,14 @@ export class Sql {
     return this.prepare(sql).all(...values) as T[];
   }
 
+  /** Rows one at a time, as lists of columns. Nothing else may run on the database until the last one. */
+  *each<T extends Value[]>(sql: string, ...values: Value[]): Generator<T> {
+    yield* this.db
+      .prepare<Value[]>(sql)
+      .raw(true)
+      .iterate(...values) as IterableIterator<T>;
+  }
+
   run(sql: string, ...values: Value[]): number {
     return this.prepare(sql).run(...values).changes;
   }

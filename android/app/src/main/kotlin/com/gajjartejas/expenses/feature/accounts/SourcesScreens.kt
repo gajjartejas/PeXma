@@ -54,6 +54,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
@@ -64,6 +65,7 @@ import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -295,9 +297,11 @@ fun AccountDetailsScreen(nav: NavController, sourceId: String) {
         return
     }
     val balance = snapshot.balanceOf(source.id)
-    val entries = remember(snapshot, source.id) { snapshot.entriesFor(source.id) }
-    val pending = remember(snapshot, source) { snapshot.pendingEffect(source) }
-    val pendingCount = entries.count { it.event.status == TransactionStatus.PENDING }
+    val (entries, waiting) = rememberReport(snapshot.events.size, snapshot, source.id) {
+        snapshot.entriesFor(source.id).let { all -> all to all.filter { it.event.status == TransactionStatus.PENDING } }
+    } ?: run { Loading(); return }
+    val pending = waiting.sumOf { source.effectOf(it.entry.direction, it.entry.amountMinor) }
+    val pendingCount = waiting.size
     val colors = LedgerTheme.colors
 
     LedgerScaffold(
@@ -386,14 +390,11 @@ fun AccountDetailsScreen(nav: NavController, sourceId: String) {
             }
         } else {
             item(key = "entries") {
-                RowGroup {
-                    entries.forEachIndexed { i, item ->
-                        if (i > 0) GroupDivider()
-                        EntryRow(engine, item, settings.zone) {
-                            val expenseId = item.event.expenseId
-                            if (item.event.type == TransactionType.PURCHASE && expenseId != null) nav.navigate(ExpenseDetailsRoute(expenseId))
-                            else nav.navigate(TransactionDetailsRoute(item.event.id))
-                        }
+                LongGroup(entries) { item ->
+                    EntryRow(engine, item, settings.zone) {
+                        val expenseId = item.event.expenseId
+                        if (item.event.type == TransactionType.PURCHASE && expenseId != null) nav.navigate(ExpenseDetailsRoute(expenseId))
+                        else nav.navigate(TransactionDetailsRoute(item.event.id))
                     }
                 }
             }

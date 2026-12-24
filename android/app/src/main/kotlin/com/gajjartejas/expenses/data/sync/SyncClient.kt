@@ -10,6 +10,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.Instant
+import java.util.zip.GZIPOutputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -34,13 +35,13 @@ class SyncError(message: String, val kind: Kind) : Exception(message) {
 }
 
 @Serializable
-private data class Status(val protocol: Int, val clock: String, val reset: Boolean)
+private data class Status(val protocol: Int, val clock: String, val reset: Boolean, val maxFileBytes: Long)
 
 @Serializable
 private data class Push(val changes: List<Change>)
 
 @Serializable
-private data class Page(val changes: List<Change>, val cursor: Long, val more: Boolean, val wantedFiles: List<String>)
+private data class Page(val changes: List<Change>, val cursor: Long, val more: Boolean, val latest: Long, val wantedFiles: List<String>)
 
 /** The server's HTTP API. All calls block, so callers run them off the main thread. */
 class SyncServer(private val address: String, private val token: String?) {
@@ -108,7 +109,11 @@ class SyncServer(private val address: String, private val token: String?) {
         if (body != null) {
             doOutput = true
             setRequestProperty("Content-Type", "application/json")
-            outputStream.use { it.write(body.toByteArray()) }
+            if (body.length < WORTH_COMPRESSING) outputStream.use { it.write(body.toByteArray()) }
+            else {
+                setRequestProperty("Content-Encoding", "gzip")
+                GZIPOutputStream(outputStream).use { it.write(body.toByteArray()) }
+            }
         }
         check()
         if (responseCode != 204 && contentType?.startsWith("application/json") != true) throw notALedger()
@@ -151,6 +156,7 @@ class SyncServer(private val address: String, private val token: String?) {
 
     companion object {
         const val PROTOCOL = 1
+        private const val WORTH_COMPRESSING = 2_000
 
         /**
          * Turns what someone types, such as "expenses.example.com/", into an address. Only HTTPS is accepted, except
@@ -175,11 +181,14 @@ class SyncClient(
     private val server: SyncServer,
     private val files: SyncFiles,
     private val clock: Clock,
-    private val chunk: Int = 200,
+    private val chunk: Int = 1_000,
+    /** Told how many records have been sent or received so far, and of how many when that is known. */
+    private val progress: (sent: Int, of: Int, received: Int) -> Unit = { _, _, _ -> },
     /** For tests: runs after sending and before receiving. */
     private val whileSyncing: () -> Unit = {},
 ) {
-    data class Result(val received: Int, val sent: Int, val filesReceived: Int, val filesNotSent: Int)
+    /** [filesTooLarge] stay on this phone, because the server accepts none above [maxFileBytes]. */
+    data class Result(val received: Int, val sent: Int, val filesReceived: Int, val filesNotSent: Int, val filesTooLarge: Int, val maxFileBytes: Long)
 
     fun sync(): Result {
         var offset = askServer()
@@ -189,24 +198,20 @@ class SyncClient(
         }
 
         // Send first, so that whatever comes back already takes this device's changes into account.
-        var outgoing = replica.unsent()
-        var answers = trySending(outgoing, offset)
-        var tries = 0
-        while (answers == null) {
-            if (tries++ == 3) throw SyncError("Another device keeps changing the same records. Trying again later.", SyncError.Kind.OFFLINE)
-            // Another device deleted a record that one made here uses. Receiving the deletion marks it to be sent again.
-            val pages = collect()
-            replica.receive(pages.changes.map { it.movedBy(-offset) }, pages.last.cursor, replica.sent)
-            outgoing = replica.unsent()
-            answers = trySending(outgoing, offset)
-        }
-        val incoming = ArrayList(answers)
+        val (answers, upTo) = send(offset)
         whileSyncing()
-        val pages = collect()
-        incoming += pages.changes
-        val page = pages.last
-        val sentUpTo = outgoing.maxOfOrNull { it.seq } ?: replica.sent
-        val received = replica.receive(incoming.map { it.movedBy(-offset) }, page.cursor, sentUpTo)
+        // What the server did not take comes back with the rest, and in the same order.
+        val back = answers.mapTo(ArrayList()) { it.movedBy(-offset) }
+        var received = 0
+        var page = page(replica.cursor)
+        // A download in parts brings this device close to the present; what is left then fits in one go.
+        while (page.more || replica.download != null) {
+            val part = download(page, back, upTo, offset)
+            received += part.applied
+            page = page(replica.cursor)
+            if (part.skipped) break
+        }
+        if (!page.more) received += replica.receive(back + page.changes.map { it.movedBy(-offset) }, page.cursor, upTo).applied
 
         val refused = HashSet<String>()
         var wanted = page.wantedFiles
@@ -215,40 +220,89 @@ class SyncClient(
                 val file = files.local(id)
                 if (file == null || !server.upload(id, file)) refused += id
             }
-            wanted = if (wanted.size < FILES_ASKED) emptyList() else page(page.cursor).wantedFiles
+            wanted = if (wanted.size < FILES_ASKED) emptyList() else page(replica.cursor).wantedFiles
         }
         // Files that only another device has are not this phone's to send.
         val notSent = refused.count { files.local(it) != null }
         val downloaded = files.missing().count { file ->
             server.download(file.id, file.target, file.checksum).also { if (it) files.arrived(file) }
         }
-        return Result(received, outgoing.size, downloaded, notSent)
+        return Result(received, sentCount, downloaded, notSent, files.largerThan(maxFileBytes), maxFileBytes)
     }
 
-    /** Sends changes in parts. Returns the server's versions of those it did not take, or null when one needs a record the server lost. */
-    private fun trySending(changes: List<SyncReplica.Unsent>, offset: Long): List<Change>? = try {
-        changes.chunked(chunk).flatMap { part ->
-            server.post<Push, Push>("/api/changes", Push(part.map { replica.read(it).movedBy(offset) })).changes
+    private var sentCount = 0
+    private var maxFileBytes = Long.MAX_VALUE
+
+    /** Sends everything changed here. Returns the server's versions of the records it did not take, and the last change sent. */
+    private fun send(offset: Long): Pair<List<Change>, Long> {
+        var tries = 0
+        while (true) {
+            val upTo = replica.latest
+            val total = sentCount + replica.unsentCount(upTo)
+            val answers = ArrayList<Change>()
+            try {
+                for (part in replica.unsent(upTo, chunk)) {
+                    val refused = server.post<Push, Push>("/api/changes", Push(replica.read(part).map { it.movedBy(offset) })).changes
+                    val back = refused.mapTo(HashSet()) { it.kind to it.id }
+                    // A refused one stays unsent until the server's version is stored, in case that never happens.
+                    replica.accepted(part.filterNot { it.kind to it.id in back })
+                    answers += refused
+                    sentCount += part.size
+                    progress(sentCount, total, 0)
+                }
+                return answers to upTo
+            } catch (error: SyncError) {
+                if (error.kind != SyncError.Kind.MISSING_RECORD) throw error
+                if (tries++ == 3) throw SyncError("Another device keeps changing the same records. Trying again later.", SyncError.Kind.OFFLINE)
+                // Another device deleted a record that one made here uses. Receiving the deletion marks it to be sent again.
+                val page = page(replica.cursor)
+                if (page.more) download(page, ArrayList(), replica.sent, offset) else replica.receive(page.changes.map { it.movedBy(-offset) }, page.cursor, replica.sent)
+            }
         }
-    } catch (error: SyncError) {
-        if (error.kind == SyncError.Kind.MISSING_RECORD) null else throw error
     }
 
-    private class Pages(val changes: List<Change>, val last: Page)
+    /**
+     * Takes many changes in, one kind of record at a time so that each comes after those it refers to. Every part is
+     * stored at once, so an interrupted download goes on where it stopped and never holds the ledger in memory.
+     * Takes from [back] the records it stores along the way.
+     */
+    private fun download(first: Page, back: MutableList<Change>, sentUpTo: Long, offset: Long): SyncReplica.Received {
+        val steps = SyncReplica.DOWNLOAD_STEPS
+        var at = replica.download ?: SyncReplica.Download(first.latest, 0, List(steps.size) { replica.cursor })
+        val intake = replica.Intake(sentUpTo)
+        var applied = 0
 
-    /** Everything the server has that this device has not read. */
-    private fun collect(): Pages {
-        val changes = ArrayList<Change>()
-        var page = page(replica.cursor)
-        changes += page.changes
-        while (page.more) {
-            page = page(page.cursor)
-            changes += page.changes
+        fun store(changes: List<Change>, next: SyncReplica.Download) {
+            val part = replica.receivePart(changes, next, intake)
+            applied += part.applied
+            at = next.copy(skipped = next.skipped || part.skipped)
+            progress(sentCount, sentCount, applied)
         }
-        return Pages(changes, page)
+
+        fun run(step: Int) {
+            val (kind, deleted) = steps[step]
+            do {
+                var page = page(at.places[step], "&kind=$kind" + if (deleted) "&deleted=1" else "")
+                val changes = page.changes.toMutableList()
+                // Categories refer to each other, so they are stored together. There are never many.
+                while (page.more && kind == "category") page = page(page.cursor, "&kind=$kind" + if (deleted) "&deleted=1" else "").also { changes += it.changes }
+                val mine = back.filter { it.kind == kind && (it.data == null) == deleted }
+                back.removeAll(mine)
+                val part = mine + changes.map { it.movedBy(-offset) }
+                // Something may refer to a record that was added after its own step, so look there again first.
+                if (step == at.step && intake.lacksSomethingFor(part)) for (earlier in 0 until step) run(earlier)
+                store(part, at.at(step, page.cursor, now = if (step == at.step && !page.more) step + 1 else at.step))
+            } while (page.more)
+        }
+
+        // When going on after an interruption, what came back since belongs to steps that may be done.
+        for (step in 0 until at.step) if (back.any { it.kind == steps[step].first && (it.data == null) == steps[step].second }) run(step)
+        while (at.step < steps.size) run(at.step)
+        replica.finishDownload()
+        return SyncReplica.Received(applied, at.skipped)
     }
 
-    private fun page(after: Long): Page = server.get("/api/changes?after=$after")
+    private fun page(after: Long, more: String = ""): Page = server.get("/api/changes?after=$after&limit=$chunk$more")
 
     /**
      * How far the server's clock is ahead of this phone's in milliseconds, or null when the server has fewer changes
@@ -259,6 +313,7 @@ class SyncClient(
         val status = server.get<Status>("/api/status?after=${replica.cursor}")
         val answered = clock.now()
         if (status.protocol != SyncServer.PROTOCOL) throw SyncError("This app and the server have different versions. Update both.", SyncError.Kind.REFUSED)
+        maxFileBytes = status.maxFileBytes
         if (status.reset) return null
         val time = Instant.parse(status.clock)
         return when {
@@ -286,6 +341,9 @@ interface SyncFiles {
 
     /** This device's copy, if it has one. */
     fun local(id: String): File?
+
+    /** How many attachments added on this device are larger than this. */
+    fun largerThan(bytes: Long): Int
 
     /** Attachments whose file is not here yet. */
     fun missing(): List<Missing>

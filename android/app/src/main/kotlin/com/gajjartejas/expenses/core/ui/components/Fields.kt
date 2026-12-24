@@ -5,19 +5,27 @@ import androidx.compose.foundation.interaction.FocusInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenuItem
@@ -27,12 +35,14 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -238,7 +248,15 @@ fun <T> PickerField(
     enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedLabel = options.firstOrNull { it.value == selected }?.label ?: placeholder
+    val selectedLabel = remember(options, selected) { options.firstOrNull { it.value == selected }?.label } ?: placeholder
+    if (options.size > MENU_LIMIT) {
+        ValueField(
+            label, selectedLabel, Icons.Filled.ArrowDropDown, open = expanded, supporting = supporting, error = error, enabled = enabled,
+            modifier = modifier.clickable(interactionSource = null, indication = null, enabled = enabled, onClickLabel = "Choose", role = Role.DropdownList) { expanded = true },
+        )
+        if (expanded) SearchSheet(label, options, selected, { onSelect(it); expanded = false }, onDismiss = { expanded = false })
+        return
+    }
     ExposedDropdownMenuBox(expanded = expanded && enabled, onExpandedChange = { if (enabled) expanded = it }, modifier = modifier) {
         ValueField(
             label, selectedLabel, Icons.Filled.ArrowDropDown, open = expanded, supporting = supporting, error = error, enabled = enabled,
@@ -251,6 +269,42 @@ fun <T> PickerField(
                     onClick = { onSelect(option.value); expanded = false },
                     contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
                 )
+            }
+        }
+    }
+}
+
+/** With more choices than this, a menu is slow to open and to scroll through, so a searchable list opens instead. */
+private const val MENU_LIMIT = 40
+
+/** Choices for a [PickerField] that has too many for a menu: type part of the name, or scroll. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun <T> SearchSheet(label: String, options: List<Option<T>>, selected: T?, onSelect: (T) -> Unit, onDismiss: () -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    val found = remember(options, query) { if (query.isBlank()) options else options.filter { it.label.contains(query.trim(), ignoreCase = true) } }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxHeight(0.85f).imePadding()) {
+            Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = Dimens.sideInset))
+            LedgerTextField(
+                query, { query = it }, "Search", modifier = Modifier.padding(horizontal = Dimens.sideInset, vertical = 12.dp),
+                trailingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+            )
+            if (found.isEmpty()) {
+                Text(
+                    "Nothing matches “${query.trim()}”.", modifier = Modifier.padding(horizontal = Dimens.sideInset),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LazyColumn(state = rememberLazyListState(options.indexOfFirst { it.value == selected }.coerceAtLeast(0)), modifier = Modifier.weight(1f)) {
+                items(found) { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        onClick = { onSelect(option.value) },
+                        trailingIcon = if (option.value == selected) ({ Icon(Icons.Filled.Check, contentDescription = "Selected") }) else null,
+                        contentPadding = PaddingValues(horizontal = Dimens.sideInset, vertical = 8.dp),
+                    )
+                }
             }
         }
     }

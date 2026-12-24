@@ -50,8 +50,10 @@ export const plural = (count: number, one: string, many = `${one}s`): string => 
 export const byName = <T extends { readonly name: string }>(rows: readonly T[]): T[] =>
   [...rows].sort((a, b) => compare(a.name.toLowerCase(), b.name.toLowerCase()));
 
-export const eventHref = (event: M.TxRow, expenseId: string | null = event.expense_id): string =>
-  event.type === 'PURCHASE' && expenseId !== null ? `/expenses/${expenseId}` : `/transactions/${event.id}`;
+export const eventHref = (
+  event: Pick<M.Tx, 'id' | 'type' | 'expense_id'>,
+  expenseId: string | null = event.expense_id,
+): string => (event.type === 'PURCHASE' && expenseId !== null ? `/expenses/${expenseId}` : `/transactions/${event.id}`);
 
 /** Money out is plain, money in is "+" in the credit color, and the label says what it was. */
 export function activityRow(row: ActivityRow, showDate = false): Html {
@@ -73,6 +75,29 @@ export function activityRow(row: ActivityRow, showDate = false): Html {
     note: pending ? 'Pending' : (labels[event.type] ?? (movement === 'in' ? 'Credit' : 'Debit')),
     tone: pending || movement === 'between' ? 'muted' : movement === 'in' ? 'credit' : null,
   });
+}
+
+const PART = 100;
+const MOST = 2_000;
+
+/** The first part of a long list, and a link that shows more of it, so a page stays light however long the list is. */
+export function part<T>(req: Request, rows: readonly T[]): { readonly shown: readonly T[]; readonly more: Html | false } {
+  const wanted = Math.trunc(Number(req.query['show'])) || PART;
+  const count = Math.min(MOST, Math.max(PART, wanted));
+  if (rows.length <= count) return { shown: rows, more: false };
+  const next = new URLSearchParams(
+    Object.entries(req.query).flatMap(([key, value]) =>
+      typeof value === 'string' && key !== 'show' ? [[key, value] as [string, string]] : [],
+    ),
+  );
+  next.set('show', String(count + PART * 2));
+  return {
+    shown: rows.slice(0, count),
+    more:
+      count < MOST
+        ? html`<p class="note">Showing ${count} of ${rows.length}. ${ui.link(`${req.path}?${next}`, 'Show more')}</p>`
+        : html`<p class="note">Showing ${count} of ${rows.length}. Search or choose other dates to find the rest.</p>`,
+  };
 }
 
 export const activityList = (rows: readonly ActivityRow[], showDate = false): Html =>

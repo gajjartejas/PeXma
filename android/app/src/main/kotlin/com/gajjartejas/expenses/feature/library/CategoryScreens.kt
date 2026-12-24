@@ -65,6 +65,7 @@ import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.StatusPill
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.ledger.CategoryDraft
@@ -104,19 +105,24 @@ private fun categoryModel(snapshot: LedgerSnapshot): CategoryModel {
     val roots = active.filter { it.parentId == null || it.parentId !in activeIds }.sortedBy { it.name.lowercase() }
     val (spending, other) = roots.partition { it.type == CategoryType.EXPENSE }
 
-    val spendingUses = mutableMapOf<String, MutableSet<String>>()
-    snapshot.expenses.forEach { e -> e.categoryIds.forEach { spendingUses.getOrPut(it) { mutableSetOf() } += "e:${e.id}" } }
+    // An expense counts once for a category, whether the expense or one of its payments names it.
+    val expenseUses = HashMap<String, Int>()
+    val otherUses = HashMap<String, Int>()
+    snapshot.expenses.forEach { e ->
+        val payments = snapshot.eventsByExpense[e.id].orEmpty()
+        val named = if (payments.all { p -> p.allocations.all { it.categoryId in e.categoryIds } }) e.categoryIds
+        else e.categoryIds + payments.flatMap { p -> p.allocations.map { it.categoryId } }
+        named.distinct().forEach { expenseUses.merge(it, 1, Int::plus) }
+    }
     snapshot.events.forEach { ev ->
-        val key = ev.expenseId?.let { "e:$it" } ?: "t:${ev.id}"
-        ev.allocations.forEach { spendingUses.getOrPut(it.categoryId) { mutableSetOf() } += key }
+        if (ev.expenseId == null) ev.allocations.map { it.categoryId }.distinct().forEach { otherUses.merge(it, 1, Int::plus) }
     }
     val itemUses = mutableMapOf<String, Int>()
     snapshot.items.forEach { item -> item.catalogCategoryIds.distinct().forEach { itemUses[it] = (itemUses[it] ?: 0) + 1 } }
     val uses = snapshot.categories.associate { c ->
-        val keys = spendingUses[c.id].orEmpty()
         c.id to CategoryUse(
-            expenses = keys.count { it.startsWith("e:") },
-            otherTransactions = keys.count { it.startsWith("t:") },
+            expenses = expenseUses[c.id] ?: 0,
+            otherTransactions = otherUses[c.id] ?: 0,
             items = itemUses[c.id] ?: 0,
             children = snapshot.childrenByCategory[c.id].orEmpty().count { !it.isArchived },
         )
@@ -145,7 +151,7 @@ fun CategoriesScreen(nav: NavController) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
-    val model = remember(snapshot) { categoryModel(snapshot) }
+    val model = rememberReport(snapshot.events.size, snapshot) { categoryModel(snapshot) } ?: run { Loading(); return }
 
     LedgerScaffold(
         title = "Categories",

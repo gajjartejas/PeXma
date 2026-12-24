@@ -157,7 +157,7 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
         if (event.currency == currency) return event.amountMinor
         val billed = event.entries.filter { it.currency == currency }
         if (billed.isNotEmpty()) return billed.sumOf { it.amountMinor }
-        return snapshot.valuationsByEvent[event.id].orEmpty()
+        return event.valuations
             .firstOrNull { it.currency == currency && it.status == ValuationStatus.SAVED }?.equivalentMinor
     }
 
@@ -180,7 +180,8 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
     // ---------------------------------------------------------------------------------------------
     // Filtering
 
-    fun matches(event: LedgerEvent, filter: ActivityFilter): Boolean {
+    fun matches(event: LedgerEvent, filter: ActivityFilter, wanted: Set<String> = expandCategories(filter.categoryIds)): Boolean {
+        if (filter.isDefault) return true
         val expense = snapshot.effectiveExpense(event)
         val quickOk = when (filter.quick) {
             QuickFilter.ALL -> true
@@ -196,24 +197,13 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
             }
             if (!entryOk) return false
         }
-        if (filter.categoryIds.isNotEmpty()) {
-            val wanted = expandCategories(filter.categoryIds)
-            if (eventCategories(event).none { it in wanted }) return false
-        }
-        return true
+        return filter.categoryIds.isEmpty() || expense?.categoryIds?.any { it in wanted } == true || event.isIn(wanted) ||
+            snapshot.relatedPurchase(event)?.isIn(wanted) == true
     }
+
+    private fun LedgerEvent.isIn(categories: Set<String>) = allocations.any { it.categoryId in categories } || categoryLabels.any { it in categories }
 
     fun expandCategories(ids: Set<String>): Set<String> = ids.flatMap { snapshot.withDescendants(it) }.toSet()
-
-    private fun eventCategories(event: LedgerEvent): Set<String> = buildSet {
-        event.allocations.forEach { add(it.categoryId) }
-        addAll(event.categoryLabels)
-        snapshot.effectiveExpense(event)?.categoryIds?.let(::addAll)
-        snapshot.relatedPurchase(event.id)?.takeIf { it.id != event.id }?.let { p ->
-            p.allocations.forEach { add(it.categoryId) }
-            addAll(p.categoryLabels)
-        }
-    }
 
     /** Hidden from ordinary browsing: archived events and events of archived expenses. Totals still include them. */
     fun isHidden(event: LedgerEvent): Boolean = event.isArchived || snapshot.effectiveExpense(event)?.isArchived == true
@@ -224,11 +214,11 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
     fun impactsIn(range: DateRange, filter: ActivityFilter = ActivityFilter(), currency: String = context.currency, zone: ZoneId = context.zone): List<SpendingImpact> {
         val start = range.startInstant(zone)
         val end = range.endExclusiveInstant(zone)
-        return snapshot.events.asSequence()
-            .filter { it.status == TransactionStatus.POSTED && it.postedDate != null }
-            .filter { !it.postedDate!!.isBefore(start) && it.postedDate.isBefore(end) }
+        val wanted = expandCategories(filter.categoryIds)
+        return snapshot.eventsBetween(start, end).asSequence()
+            .filter { it.status == TransactionStatus.POSTED }
+            .filter { matches(it, filter, wanted) }
             .mapNotNull { impact(it, currency) }
-            .filter { matches(it.event, filter) }
             .toList()
     }
 
@@ -297,45 +287,29 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
     // ---------------------------------------------------------------------------------------------
     // Activity and search
 
-    fun activity(range: DateRange, filter: ActivityFilter = ActivityFilter(), includeHidden: Boolean = false): List<ActivityRow> {
-        val start = range.startInstant(context.zone)
-        val end = range.endExclusiveInstant(context.zone)
-        return snapshot.events.asSequence()
-            .filter { it.status == TransactionStatus.POSTED || it.status == TransactionStatus.PENDING }
-            .filter { !it.effectiveInstant.isBefore(start) && it.effectiveInstant.isBefore(end) }
-            .filter { includeHidden || !isHidden(it) }
-            .filter { matches(it, filter) }
-            .map(::row)
-            .sortedWith(compareByDescending<ActivityRow> { it.event.effectiveInstant }.thenBy { it.event.id })
-            .toList()
+    /** How many events a report on this range has to read. */
+    fun sizeOf(range: DateRange): Int = snapshot.eventsBetween(range.startInstant(context.zone), range.endExclusiveInstant(context.zone)).size
+
+    /** Posted and pending events in a range, newest first. */
+    fun eventsIn(range: DateRange, filter: ActivityFilter = ActivityFilter(), includeHidden: Boolean = false): List<LedgerEvent> {
+        val wanted = expandCategories(filter.categoryIds)
+        return snapshot.eventsBetween(range.startInstant(context.zone), range.endExclusiveInstant(context.zone))
+            .filter { it.isLive && (includeHidden || !isHidden(it)) && matches(it, filter, wanted) }
     }
 
-    /** Text search across purchases and their related activity, all dates. Every word must match. */
-    fun search(query: String, includeHidden: Boolean = false): List<ActivityRow> {
-        val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-        if (words.isEmpty()) return emptyList()
-        return snapshot.events.asSequence()
-            .filter { it.status != TransactionStatus.CANCELLED && it.status != TransactionStatus.FAILED }
-            .filter { includeHidden || !isHidden(it) }
-            .filter { event -> val text = searchText(event); words.all { it in text } }
-            .map(::row)
-            .sortedWith(compareByDescending<ActivityRow> { it.event.effectiveInstant }.thenBy { it.event.id })
-            .toList()
-    }
+    fun activity(range: DateRange, filter: ActivityFilter = ActivityFilter(), includeHidden: Boolean = false): List<ActivityRow> =
+        eventsIn(range, filter, includeHidden).map(::row)
 
-    private fun searchText(event: LedgerEvent): String = buildString {
-        fun add(s: String?) { if (!s.isNullOrBlank()) append(s.lowercase()).append(' ') }
-        add(event.description); add(event.notes); add(event.externalId); add(event.type.label)
-        val expense = snapshot.effectiveExpense(event)
-        add(expense?.title); add(expense?.description)
-        expense?.platformId?.let { add(snapshot.platformById[it]?.name) }
-        expense?.lines?.forEach { add(snapshot.itemById[it.itemId]?.name); add(snapshot.itemById[it.itemId]?.company) }
-        event.entries.forEach { e -> add(snapshot.sourceById[e.sourceId]?.name); e.methodId?.let { add(snapshot.methodById[it]?.name) } }
+    /** Text search across purchases and their related activity, all dates, newest first. Every word must match. */
+    fun search(query: String, includeHidden: Boolean = false): List<LedgerEvent> {
+        val text = TextSearch(snapshot, query)
+        if (text.isBlank) return emptyList()
+        return snapshot.events.filter { it.isLive && text.matches(it) && (includeHidden || !isHidden(it)) }
     }
 
     fun row(event: LedgerEvent): ActivityRow {
         val expense = snapshot.effectiveExpense(event)
-        val purchase = snapshot.relatedPurchase(event.id)?.takeIf { it.id != event.id }
+        val purchase = snapshot.relatedPurchase(event)?.takeIf { it.id != event.id }
         val purchaseTitle = purchase?.let { snapshot.effectiveExpense(it)?.title ?: it.description }
         val merchant = expense?.platformId?.let { snapshot.platformById[it]?.name }
         val title = when (event.type) {

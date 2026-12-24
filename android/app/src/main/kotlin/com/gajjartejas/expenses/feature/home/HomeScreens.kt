@@ -51,6 +51,7 @@ import com.gajjartejas.expenses.feature.common.NetSpendingCard
 import com.gajjartejas.expenses.feature.common.RangeFields
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberRange
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
@@ -71,6 +72,8 @@ fun NavController.openActivity(row: ActivityRow) {
     else navigate(TransactionDetailsRoute(row.event.id))
 }
 
+private const val RECENT = 8
+
 /** 01 · My Expenses: net spending and recent activity for an inclusive From/To range. */
 @Composable
 fun HomeScreen(nav: NavController) {
@@ -80,8 +83,9 @@ fun HomeScreen(nav: NavController) {
     val filter by container.reporting.filter.collectAsStateWithLifecycle()
     val settings = rememberSettings()
     if (engine == null) { Loading(); return }
-    val total = remember(engine, range, filter) { engine.total(range, filter) }
-    val activity = remember(engine, range, filter) { engine.activity(range, filter) }
+    val (total, activity) = rememberReport(engine.sizeOf(range), engine, range, filter) {
+        engine.total(range, filter) to engine.eventsIn(range, filter).take(RECENT).map(engine::row)
+    } ?: run { Loading(); return }
 
     LedgerScaffold(
         title = "My Expenses",
@@ -126,7 +130,7 @@ fun HomeScreen(nav: NavController) {
         } else {
             item(key = "rows") {
                 RowGroup {
-                    activity.take(8).forEachIndexed { i, row ->
+                    activity.forEachIndexed { i, row ->
                         if (i > 0) GroupDivider()
                         ActivityRowItem(row, onClick = { nav.openActivity(row) }, showDate = true)
                     }

@@ -57,6 +57,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -92,6 +93,21 @@ fun rememberStableId(vararg keys: Any?): String {
     val container = LocalAppContainer.current
     return rememberSaveable(*keys) { container.newId() }
 }
+
+/**
+ * Something worked out from the ledger. With few records to read ([size]) it is ready at once. With many, the work leaves
+ * the main thread so the screen stays smooth: the first result is null until it is ready, and later the last one stays
+ * until the next is.
+ */
+@Composable
+fun <T : Any> rememberReport(size: Int, vararg keys: Any?, compute: () -> T): T? {
+    if (size <= READ_AT_ONCE) return remember(*keys) { compute() }
+    var result by remember { mutableStateOf<T?>(null) }
+    LaunchedEffect(*keys) { result = runInterruptible(Dispatchers.Default) { compute() } }
+    return result
+}
+
+private const val READ_AT_ONCE = 2_000
 
 /** Runs ledger writes for a screen and reports failures in its snackbar. */
 @Stable

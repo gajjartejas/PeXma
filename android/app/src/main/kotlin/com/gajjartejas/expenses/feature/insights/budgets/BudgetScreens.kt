@@ -58,6 +58,7 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.PairedFields
 import com.gajjartejas.expenses.core.ui.components.PickerField
@@ -75,6 +76,7 @@ import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.budgetReferenceDate
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -89,6 +91,7 @@ import com.gajjartejas.expenses.navigation.EditBudgetRoute
 import com.gajjartejas.expenses.navigation.PendingConversionsRoute
 import com.gajjartejas.expenses.navigation.SaveEquivalentRoute
 import com.gajjartejas.expenses.reporting.BudgetStatus
+import com.gajjartejas.expenses.reporting.SpendingEngine
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -114,11 +117,12 @@ fun BudgetsScreen(nav: NavController) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
-    val active = remember(engine, asOf) {
-        snapshot.budgets.filter { !it.isArchived }
-            .sortedWith(compareByDescending<Budget> { it.isActive }.thenBy { it.name.lowercase() })
-            .map { engine.budgetStatus(it, asOf) }
+    val current = remember(snapshot) {
+        snapshot.budgets.filter { !it.isArchived }.sortedWith(compareByDescending<Budget> { it.isActive }.thenBy { it.name.lowercase() })
     }
+    val active = rememberReport(remember(engine, asOf) { current.sumOf { engine.sizeOf(SpendingEngine.budgetPeriod(it, asOf)) } }, engine, asOf) {
+        current.map { engine.budgetStatus(it, asOf) }
+    } ?: run { Loading(); return }
     val archived = remember(snapshot) { snapshot.budgets.filter { it.isArchived }.sortedBy { it.name.lowercase() } }
 
     LedgerScaffold(
@@ -251,7 +255,8 @@ fun BudgetDetailsScreen(nav: NavController, budgetId: String) {
         }
         return
     }
-    val status = remember(engine, budget, asOf) { engine.budgetStatus(budget, asOf) }
+    val status = rememberReport(engine.sizeOf(SpendingEngine.budgetPeriod(budget, asOf)), engine, budget, asOf) { engine.budgetStatus(budget, asOf) }
+        ?: run { Loading(); return }
     val currency = budget.currency
     val colors = LedgerTheme.colors
     val zone = runCatching { ZoneId.of(budget.timeZone) }.getOrDefault(engine.context.zone)
@@ -345,10 +350,18 @@ fun BudgetDetailsScreen(nav: NavController, budgetId: String) {
             }
         } else {
             item(key = "lines") {
-                RowGroup {
-                    status.lines.forEachIndexed { i, (impact, share) ->
-                        if (i > 0) GroupDivider()
-                        val row = engine.row(impact.event)
+                LongGroup(
+                    status.lines,
+                    footer = {
+                        LedgerRow(
+                            title = "Net spent",
+                            subtitle = if (status.isIncomplete) "Known subtotal" else "+ adds to spending · − reduces it",
+                            amount = MoneyFormatter.format(status.spentMinor, currency),
+                            amountLabel = "Total",
+                        )
+                    },
+                ) { (impact, share) ->
+                        val row = remember(engine, impact) { engine.row(impact.event) }
                         val credit = (share ?: 0) < 0
                         val date = LedgerDates.localDate(impact.event.effectiveInstant, zone)
                         val kind = when (impact.event.type) {
@@ -373,14 +386,6 @@ fun BudgetDetailsScreen(nav: NavController, budgetId: String) {
                             amountLabel = if (share == null) "Needs $currency value" else kind,
                             onClick = { if (share == null) nav.navigate(SaveEquivalentRoute(impact.event.id, status.budget.currency)) else nav.openActivity(row) },
                         )
-                    }
-                    GroupDivider()
-                    LedgerRow(
-                        title = "Net spent",
-                        subtitle = if (status.isIncomplete) "Known subtotal" else "+ adds to spending · − reduces it",
-                        amount = MoneyFormatter.format(status.spentMinor, currency),
-                        amountLabel = "Total",
-                    )
                 }
             }
         }

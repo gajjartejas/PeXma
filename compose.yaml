@@ -10,13 +10,15 @@ services:
     environment:
       PUBLIC_URL: ${PUBLIC_URL:-https://${DOMAIN:?Set DOMAIN in .env, for example expenses.example.com}}
       DEFAULT_TIME_ZONE: ${DEFAULT_TIME_ZONE:-Asia/Kolkata}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-100}
+      BACKUPS_KEPT: ${BACKUPS_KEPT:-14}
     volumes:
       - data:/data
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 448m # Idle use is about 90 MB. Only a very large ledger gets near this.
+    mem_limit: 448m # Idle use is about 90 MB. A ledger of 100,000 purchases takes about 300 MB.
     logging: &logging
       driver: json-file
       options: { max-size: 5m, max-file: "3" }

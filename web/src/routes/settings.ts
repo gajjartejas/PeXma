@@ -22,7 +22,7 @@ export function settingsRoutes(web: Web, router: Router): void {
     const pending = view.engine
       .valuationCurrencies()
       .reduce((sum, currency) => sum + view.engine.pendingConversions(currency).length, 0);
-    const archived = data.expenses.filter((row) => row.archived_at !== null).length;
+    const archived = data.expenses.filter((row) => row.archived_at !== null).toArray().length;
     const live = <T extends { readonly archived_at: string | null }>(rows: readonly T[]): number =>
       rows.filter((row) => row.archived_at === null).length;
     return page(view, {

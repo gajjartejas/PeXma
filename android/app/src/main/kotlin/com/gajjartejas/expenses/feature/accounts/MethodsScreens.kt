@@ -38,6 +38,7 @@ import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.navigation.EditMethodRoute
@@ -45,7 +46,7 @@ import com.gajjartejas.expenses.navigation.EditMethodRoute
 private const val METHOD_EXPLANATION = "A method describes how a payment moved through a funding account. Methods have no balance."
 
 private fun LedgerSnapshot.methodUsage(): Map<String, Int> =
-    events.flatMap { it.entries }.mapNotNull { it.methodId }.groupingBy { it }.eachCount()
+    HashMap<String, Int>().also { uses -> events.forEach { event -> event.entries.forEach { entry -> entry.methodId?.let { uses.merge(it, 1, Int::plus) } } } }
 
 // -------------------------------------------------------------------------------------------------
 // 27 · Payment methods
@@ -56,7 +57,7 @@ fun PaymentMethodsScreen(nav: NavController) {
     val engine = rememberEngine()
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
-    val usage = remember(snapshot) { snapshot.methodUsage() }
+    val usage = rememberReport(snapshot.events.size, snapshot) { snapshot.methodUsage() } ?: run { Loading(); return }
     val active = remember(snapshot) { snapshot.methods.filter { !it.isArchived }.sortedWith(compareBy<PaymentMethod> { it.type == PaymentMethodType.UNKNOWN }.thenBy { it.name.lowercase() }) }
     val archived = remember(snapshot) { snapshot.methods.filter { it.isArchived }.sortedBy { it.name.lowercase() } }
 
@@ -115,7 +116,7 @@ fun EditMethodScreen(nav: NavController, methodId: String?) {
         }
         return
     }
-    val usage = remember(engine.snapshot) { engine.snapshot.methodUsage() }
+    val usage = rememberReport(engine.snapshot.events.size, engine.snapshot) { engine.snapshot.methodUsage() } ?: run { Loading(); return }
     MethodForm(nav, existing, existing?.let { usage[it.id] } ?: 0)
 }
 

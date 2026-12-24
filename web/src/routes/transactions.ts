@@ -167,7 +167,8 @@ const choose = (v: Fields, name: string, label: string, engine: Engine, events: 
     },
   )}</div></fieldset>`;
 
-const latest = (events: readonly M.Tx[]): M.Tx[] => [...events].sort((a, b) => (when(a) < when(b) ? 1 : -1)).slice(0, 60);
+/** The newest of these events, as many as a list to choose from can hold. */
+const latest = (events: readonly M.Tx[]): readonly M.Tx[] => events.slice(0, 60);
 
 export function transactionRoutes(web: Web, router: Router): void {
   const { context } = web;

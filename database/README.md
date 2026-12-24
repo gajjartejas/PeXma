@@ -49,3 +49,9 @@ Accounts, expenses and payments are archived, never deleted, and the server refu
 | INR equivalent of ₹850 saved later | No account movement | Original month includes 85000 paise once |
 
 The SQL enforces references, per-row amount and currency constraints, unique allocations and valuation keys, and cashback link direction. The ledger writer owns aggregate and lifecycle checks such as balanced allocation totals, complete transfers and reversal limits.
+
+## Test with a large ledger
+
+[large-ledger.sql](../shared/large-ledger.sql) fills a new ledger with made-up purchases. Replace `PURCHASES` with a number first. Both apps use it in their tests, with a few thousand purchases.
+
+To try every screen of the phone app with 100,000 purchases, give the test app such a ledger and run `LargeLedgerScreensTest`. It reports how long each screen takes and fails if one freezes for five seconds. The test app (`com.gajjartejas.expenses.debug`) has its own data, so it is safe beside the real one. With an ordinary ledger the test is skipped.

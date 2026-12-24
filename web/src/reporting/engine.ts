@@ -1,7 +1,9 @@
 import * as M from '../db/model.js';
 import { allocate, compare, type Share } from '../money.js';
 import { addDays, addMonths, bounds, type DateRange, daysBetween, type LocalDate, localDate, weeksIn } from '../time.js';
-import type { Snapshot } from './snapshot.js';
+import { newest, type Snapshot, when } from './snapshot.js';
+
+export { when } from './snapshot.js';
 
 export const QUICK = { all: 'All', needs: 'Needs', wants: 'Wants', subscriptions: 'Subscriptions' } as const;
 export type Quick = keyof typeof QUICK;
@@ -56,7 +58,7 @@ export interface ActivityRow {
 
 export interface LinkedEvent {
   readonly event: M.Tx;
-  readonly link: M.LinkRow;
+  readonly link: M.Link;
   readonly label: string;
   readonly effect: number | null;
 }
@@ -84,9 +86,7 @@ export interface BudgetStatus {
   readonly lines: readonly { readonly impact: Impact; readonly share: number | null }[];
 }
 
-export const when = (event: M.TxRow): string => event.posted_date ?? event.transaction_date;
-export const isLive = (event: M.TxRow): boolean => event.status === 'POSTED' || event.status === 'PENDING';
-const newest = (a: M.Tx, b: M.Tx): number => compare(when(b), when(a)) || compare(a.id, b.id);
+export const isLive = (event: Pick<M.Tx, 'status'>): boolean => event.status === 'POSTED' || event.status === 'PENDING';
 
 /** Statement direction of a one-sided event; undefined for transfers and repayments, which have both. */
 export function directionOf(event: M.Tx): M.Direction | undefined {
@@ -163,6 +163,7 @@ export class Engine {
   }
 
   private matcher(filter: Filter): (event: M.Tx) => boolean {
+    if (filter.quick === 'all' && filter.categories.size + filter.accounts.size + filter.methods.size === 0) return () => true;
     const wanted = this.expand(filter.categories);
     return (event) => {
       const expense = this.data.effectiveExpense(event);
@@ -202,12 +203,12 @@ export class Engine {
   impacts(range: DateRange, filter: Filter = NO_FILTER): Impact[] {
     const [start, end] = bounds(range, this.zone);
     const matches = this.matcher(filter);
-    return this.data.events.flatMap((event) => {
-      const posted = event.posted_date;
-      if (event.status !== 'POSTED' || posted === null || posted < start || posted >= end) return [];
-      const impact = this.impact(event);
-      return impact && matches(event) ? [impact] : [];
-    });
+    const impacts: Impact[] = [];
+    for (const event of this.data.eventsBetween(start, end)) {
+      const impact = matches(event) ? this.impact(event) : null;
+      if (impact) impacts.push(impact);
+    }
+    return impacts;
   }
 
   total(range: DateRange, filter: Filter = NO_FILTER): Total {
@@ -276,28 +277,25 @@ export class Engine {
 
   // Activity -------------------------------------------------------------------------------------------------------------
 
-  activity(range: DateRange, filter: Filter = NO_FILTER): ActivityRow[] {
+  /** Posted and pending events in a range, newest first. Turn those to show into rows with {@link row}. */
+  activity(range: DateRange, filter: Filter = NO_FILTER): M.Tx[] {
     const [start, end] = bounds(range, this.zone);
     const matches = this.matcher(filter);
-    return this.data.events
-      .filter((event) => isLive(event) && when(event) >= start && when(event) < end && !this.isHidden(event) && matches(event))
-      .sort(newest)
-      .map((event) => this.row(event));
+    return this.data.eventsBetween(start, end).filter((event) => isLive(event) && !this.isHidden(event) && matches(event));
   }
 
   /** Every word must appear somewhere in the event, its purchase, items, merchant or accounts. */
   search(query: string, limit = 100): ActivityRow[] {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length === 0) return [];
-    return this.data.events
-      .filter((event) => isLive(event) && !this.isHidden(event))
-      .filter((event) => {
-        const text = this.searchText(event);
-        return words.every((word) => text.includes(word));
-      })
-      .sort(newest)
-      .slice(0, limit)
-      .map((event) => this.row(event));
+    const found: ActivityRow[] = [];
+    for (const event of this.data.events) {
+      if (found.length === limit) break;
+      if (!isLive(event) || this.isHidden(event)) continue;
+      const text = this.searchText(event);
+      if (words.every((word) => text.includes(word))) found.push(this.row(event));
+    }
+    return found;
   }
 
   private searchText(event: M.Tx): string {
@@ -379,7 +377,7 @@ export class Engine {
       if (value === null) incomplete = true;
       return value ?? 0;
     };
-    const add = (event: M.Tx, link: M.LinkRow, label: string, effect: number | null): void => {
+    const add = (event: M.Tx, link: M.Link, label: string, effect: number | null): void => {
       linked.push({
         event,
         link,
@@ -494,8 +492,7 @@ export class Engine {
       expense.platform_id === template.platform_id;
     return this.data.events
       .filter((event) => event.type === 'PURCHASE' && isLive(event) && event.expense_id !== null)
-      .filter((event) => event.expense_id === schedule.expense_id || same(this.data.expense.get(event.expense_id ?? '')))
-      .sort(newest);
+      .filter((event) => event.expense_id === schedule.expense_id || same(this.data.expense.get(event.expense_id ?? '')));
   }
 
   /** The reporting currency, then those of active budgets. */
@@ -509,9 +506,9 @@ export class Engine {
   }
 
   pendingConversions(currency = this.currency): M.Tx[] {
-    return this.data.events
-      .filter((event) => event.status === 'POSTED' && this.sign(event) !== null && this.amountIn(event, currency) === null)
-      .sort(newest);
+    return this.data.events.filter(
+      (event) => event.status === 'POSTED' && this.sign(event) !== null && this.amountIn(event, currency) === null,
+    );
   }
 
   /** Opening balance plus the entries posted by a moment, with the signs of the account_balance view. */

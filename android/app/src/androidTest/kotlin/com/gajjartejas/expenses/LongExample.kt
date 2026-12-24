@@ -63,6 +63,6 @@ internal object LongExample {
                 ),
             )
         }.getOrThrow()
-        check(container.engine.value!!.snapshot.expenseById.containsKey(ExampleLedger.AMAZON_EXPENSE))
+        check(container.engine.value!!.snapshot.expenseById.contains(ExampleLedger.AMAZON_EXPENSE))
     }
 }

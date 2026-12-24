@@ -94,7 +94,7 @@ fun MoreScreen(nav: NavController) {
     val sections = remember(snapshot, settings.reportingCurrency) {
         val activeBudgets = snapshot.budgets.count { it.isActive && !it.isArchived }
         val activeSchedules = snapshot.recurring.count { it.status == RecurringExpenseStatus.ACTIVE }
-        val pending = snapshot.valuations.count { it.status == ValuationStatus.PENDING }
+        val pending = snapshot.events.sumOf { event -> event.valuations.count { it.status == ValuationStatus.PENDING } }
         val items = snapshot.items.count { !it.isArchived }
         val categories = snapshot.categories.count { !it.isArchived }
         val merchants = snapshot.platforms.count { !it.isArchived }

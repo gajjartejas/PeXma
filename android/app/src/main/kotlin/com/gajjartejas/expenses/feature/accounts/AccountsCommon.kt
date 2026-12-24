@@ -73,12 +73,6 @@ internal data class SourceEntry(val event: LedgerEvent, val entry: Entry)
 /** Every entry on the source, newest first. */
 internal fun LedgerSnapshot.entriesFor(sourceId: String): List<SourceEntry> =
     events.flatMap { ev -> ev.entries.filter { it.sourceId == sourceId }.map { SourceEntry(ev, it) } }
-        .sortedWith(compareByDescending<SourceEntry> { it.event.effectiveInstant }.thenBy { it.event.id }.thenBy { it.entry.id })
-
-/** Pending entries that will change the balance once posted. */
-internal fun LedgerSnapshot.pendingEffect(source: PaymentSource): Long =
-    entriesFor(source.id).filter { it.event.status == TransactionStatus.PENDING }
-        .sumOf { source.effectOf(it.entry.direction, it.entry.amountMinor) }
 
 /** Entries or snapshots fix the currency and opening balance. */
 internal fun LedgerSnapshot.hasHistory(sourceId: String): Boolean =

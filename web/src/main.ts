@@ -6,6 +6,7 @@ import { Context } from './context.js';
 process.umask(0o077); // Everything written here is private to this user.
 const config = loadConfig();
 const context = new Context(config);
+context.engine(); // Reads the ledger now, so that a large one does not keep the first visitor waiting.
 const server = createApp(context).listen(config.port, () => {
   console.log(`My Expenses is ready on port ${config.port}, for ${config.origin}`);
   if (context.auth.setupCode !== null)

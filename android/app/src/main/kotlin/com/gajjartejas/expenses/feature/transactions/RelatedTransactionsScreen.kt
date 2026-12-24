@@ -61,6 +61,7 @@ import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.theme.Dimens
 import com.gajjartejas.expenses.feature.common.Submitter
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.ledger.LinkDraft
@@ -195,7 +196,7 @@ fun RelatedTransactionsScreen(nav: NavController, transactionId: String) {
         }
     }
 
-    val unlinking = unlinkId?.let { id -> snapshot.links.firstOrNull { it.id == id } }
+    val unlinking = unlinkId?.let { id -> (outgoing.map { it.first } + incoming.map { it.first } + indirect.map { it.first }).firstOrNull { it.id == id } }
     if (unlinking != null) {
         val id = unlinking.id
         val cashback = unlinking.type == RelationshipType.CASHBACK_FOR
@@ -274,14 +275,10 @@ private fun LinkTransactionSheet(
     var query by rememberSaveable { mutableStateOf("") }
     var targetId by rememberSaveable { mutableStateOf<String?>(null) }
     var note by rememberSaveable { mutableStateOf("") }
-    val candidates = remember(engine, query, event.id) {
-        if (query.isBlank()) {
-            snapshot.events.filter { it.id != event.id && it.isLive }
-                .sortedWith(compareByDescending<LedgerEvent> { it.effectiveInstant }.thenBy { it.id }).take(30)
-        } else {
-            engine.search(query, includeHidden = true).map { it.event }.filter { it.id != event.id }
-        }
-    }
+    val candidates = rememberReport(snapshot.events.size, engine, query, event.id) {
+        if (query.isBlank()) snapshot.events.asSequence().filter { it.id != event.id && it.isLive }.take(30).toList()
+        else engine.search(query, includeHidden = true).filter { it.id != event.id }
+    }.orEmpty()
     val target = targetId?.let { snapshot.eventById[it] }
     val thisTitle = engine.row(event).title
     val types = RelationshipType.entries.filter { it != RelationshipType.CASHBACK_FOR }

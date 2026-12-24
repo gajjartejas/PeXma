@@ -85,7 +85,7 @@ class MoneyFormsTest : LedgerUiTest() {
                 ),
             )
         }
-        await("purchase to load") { snapshot.eventById.containsKey(transaction) }
+        await("purchase to load") { snapshot.eventById.contains(transaction) }
         return snapshot.eventById.getValue(transaction)
     }
 
@@ -93,7 +93,7 @@ class MoneyFormsTest : LedgerUiTest() {
         val transaction = id()
         val at = container.clock.now()
         write { recordCashback(CashbackDraft(transaction, id(), id(), amount, card, if (posted) Posting.posted(at) else Posting.pending(at), purchaseId)) }
-        await("cashback to load") { snapshot.eventById.containsKey(transaction) }
+        await("cashback to load") { snapshot.eventById.contains(transaction) }
         return snapshot.eventById.getValue(transaction)
     }
 

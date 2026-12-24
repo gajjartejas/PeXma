@@ -38,6 +38,8 @@ In the phone app, open **More → Settings and appearance → Sync with your web
 
 The phone syncs when you open the app, a few seconds after you save, every hour while online, and when you tap **Sync now**. It always works offline. If a record was changed on both sides, the latest change replaces the earlier one. Both changes stay in the audit history.
 
+The first sync of a large ledger takes a few minutes: about five for 100,000 purchases on a fast connection. If it is interrupted, it goes on where it stopped.
+
 If you lose a phone, remove it on the web under **More → Settings → Phones**. It can no longer sync, but the copy already on that phone stays there.
 
 ## Look after it
@@ -80,6 +82,8 @@ Set these in `.env`. Only `DOMAIN` is required.
 | --- | --- | --- |
 | `DOMAIN` | The address people open, without `https://` | none |
 | `DEFAULT_TIME_ZONE` | Time zone of a new ledger. You can change it later in the app. | `Asia/Kolkata` |
+| `MAX_UPLOAD_MB` | The largest file it accepts. Larger ones stay on the phone. | `100` |
+| `BACKUPS_KEPT` | Nightly copies of the ledger to keep, without its files. A copy is about 4 MB for every 1,000 purchases. | `14` |
 | `HTTP_PORT`, `HTTPS_PORT` | Ports on the server | `80`, `443` |
 
 **Behind your own proxy.** If something else already handles HTTPS, set `SITE_ADDRESS=:80`, `PUBLIC_URL=https://your-domain` and a free `HTTP_PORT`, and point your proxy at that port. `PUBLIC_URL` must be exactly the address in the browser, because the app refuses changes from any other.

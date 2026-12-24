@@ -60,6 +60,10 @@ class LedgerWriter(
 
     fun eventExists(id: String): Boolean = ledger.transactionById(id).executeAsOneOrNull() != null
 
+    fun itemExists(id: String): Boolean = catalog.itemById(id).executeAsOneOrNull() != null
+
+    fun expenseExists(id: String): Boolean = expenses.expenseById(id).executeAsOneOrNull() != null
+
     fun sourceExists(id: String): Boolean = accounts.sourceById(id).executeAsOneOrNull() != null
 
     // ---------------------------------------------------------------------------------------------

@@ -40,6 +40,7 @@ class LedgerOpenCallback(private val loadScript: (String) -> String) :
     override fun onConfigure(db: SupportSQLiteDatabase) {
         db.setForeignKeyConstraintsEnabled(true)
         db.enableWriteAheadLogging()
+        db.setMaxSqlCacheSize(100) // The most Android allows. A long sync goes round more statements than the usual 25.
     }
 
     override fun onCreate(db: SupportSQLiteDatabase) = apply(db, 1..LedgerMigrations.LATEST_VERSION)

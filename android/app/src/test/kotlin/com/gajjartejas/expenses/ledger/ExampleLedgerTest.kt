@@ -12,6 +12,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -51,6 +52,27 @@ class ExampleLedgerTest {
         }
     }
 
+    /** Another phone renames the subscription while this one removes the example, so the renamed one comes back alone. */
+    @Test
+    fun aLeftoverIsRemovedBeforeLoadingAgain() {
+        LedgerFixture().run {
+            ExampleLedger.loadInto(writer)
+            val template = snapshot().recurring.single().expenseId
+            db.transaction {
+                ExampleLedger.removeFrom(writer, replica())
+                driver.execute(null, "INSERT INTO expense(id, title, date, status, created_at, updated_at) VALUES ('$template', 'Renamed', '2026-10-05', 'PLANNED', '2026-12-24T00:00:00.000Z', '2026-12-24T00:00:00.000Z')", 0)
+            }
+            assertTrue(ExampleLedger.isLoaded(snapshot()))
+            val before = counts()
+            assertThrows(LedgerError::class.java) { ExampleLedger.loadInto(writer) }
+            assertEquals("nothing was half loaded", before, counts())
+            ExampleLedger.removeFrom(writer, replica())
+            assertFalse(ExampleLedger.isLoaded(snapshot()))
+            ExampleLedger.loadInto(writer)
+            assertEquals(5, snapshot().events.size)
+        }
+    }
+
     private fun LedgerFixture.replica() = SyncReplica(db, driver)
     private fun LedgerFixture.counts() = listOf("payment_source", "payment_method", "platform", "item", "expense", "financial_transaction", "account_entry", "budget", "recurring_expense", "transaction_relationship", "audit_log", "category")
         .associateWith { TestLedger.scalarLong(driver, "SELECT count(*) FROM $it") }
@@ -77,10 +99,12 @@ class ExampleLedgerTest {
             val data = snapshot()
             val hdfc = data.sources.first { it.name == "HDFC Savings" }.id
             val mine = purchase(hdfc, 12_300, ist(2026, 10, 30), title = "My own purchase", platform = "My shop")
+            val mouse = data.items.first { it.name == "Wireless mouse" }.id
+            driver.execute(null, "INSERT INTO expense_item(expense_id, item_id, quantity) VALUES ('${mine.expenseId}', '$mouse', 1.0)", 0)
             val reward = cashback(own, 900, ist(2026, 10, 31), ExampleLedger.AMAZON_PURCHASE)
             val total = engine().total(DateRange(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))).netMinor
             val kept = ExampleLedger.removeFrom(writer, replica())
-            assertEquals(listOf("HDFC Savings"), kept)
+            assertEquals(setOf("HDFC Savings", "Wireless mouse"), kept.toSet())
             val after = snapshot()
             assertEquals(setOf(mine.transactionId, reward), after.events.map { it.id }.toSet())
             assertEquals(setOf("My bank", "HDFC Savings"), after.sources.map { it.name }.toSet())
@@ -88,6 +112,12 @@ class ExampleLedgerTest {
             assertTrue(after.links.isEmpty())
             assertEquals(total, engine().total(DateRange(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))).netMinor)
             assertEquals(emptyList<List<String?>>(), TestLedger.strings(driver, "PRAGMA foreign_key_check"))
+
+            // What stayed is in use, so there is nothing left to remove and the example can be loaded again.
+            assertFalse(ExampleLedger.isLoaded(after))
+            ExampleLedger.loadInto(writer)
+            assertEquals(2 + 5, snapshot().events.size)
+            assertEquals(4_987_700L - 100_000L, snapshot().balances.getValue(hdfc))
         }
     }
 

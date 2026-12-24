@@ -1,64 +1,34 @@
 package com.gajjartejas.expenses.data.sync
 
-import app.cash.sqldelight.db.SqlDriver
-import com.gajjartejas.expenses.TestLedger
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.model.AttachmentType
 import com.gajjartejas.expenses.core.model.CategoryType
-import com.gajjartejas.expenses.core.model.ExpenseStatus
 import com.gajjartejas.expenses.core.time.Clock
 import com.gajjartejas.expenses.data.ExampleLedger
 import com.gajjartejas.expenses.ledger.CategoryDraft
 import com.gajjartejas.expenses.ledger.DraftAttachment
-import com.gajjartejas.expenses.ledger.ExpenseEdit
 import com.gajjartejas.expenses.ledger.LedgerError
-import com.gajjartejas.expenses.ledger.LedgerFixture
 import com.gajjartejas.expenses.ledger.LedgerSeed
 import com.gajjartejas.expenses.ledger.SharedSetting
+import com.gajjartejas.expenses.ledger.balances
 import com.gajjartejas.expenses.ledger.ist
 import com.gajjartejas.expenses.ledger.uuid
 import java.io.File
-import java.net.HttpURLConnection
+import java.io.RandomAccessFile
 import java.net.ServerSocket
-import java.net.URL
-import java.nio.file.Files
 import java.security.MessageDigest
 import java.time.Instant
-import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.BeforeClass
 import org.junit.Test
 
 /** Syncs real phone ledgers through the real web server, which this test starts from ../web. Skipped if it is not installed. */
 class SyncEndToEndTest {
-    private class Phone(private val clock: Clock = Clock.System) {
-        val fixture = LedgerFixture()
-        val replica = SyncReplica(fixture.db, fixture.driver)
-        val folder: File = Files.createTempDirectory("phone").toFile()
-        val token = SyncServer(address, null).signIn(PASSWORD, "Test phone")
-        private val files = object : SyncFiles {
-            private fun rows() = fixture.db.syncQueries.attachmentFiles().executeAsList()
-            override fun local(id: String) = rows().find { it.id == id }?.let { File(folder, it.local_path) }?.takeIf(File::exists)
-            override fun missing() = rows().filter { !File(folder, it.local_path).exists() }
-                .map { SyncFiles.Missing(it.id, File(folder, it.local_path), it.checksum) }
-            override fun arrived(file: SyncFiles.Missing) = Unit
-        }
-
-        fun sync(chunk: Int = 200, whileSyncing: () -> Unit = {}) =
-            SyncClient(replica, SyncServer(address, token), files, clock, chunk, whileSyncing).sync()
-
-        fun title(expense: String) = fixture.snapshot().expenseById[expense]?.title
-        fun rename(expense: String, title: String) = fixture.writer.records.editExpense(
-            ExpenseEdit(expense, title, ist(2026, 10, 5).atZone(com.gajjartejas.expenses.ledger.IST).toLocalDate(), null, null, listOf(LedgerSeed.FOOD), null, null, null, ExpenseStatus.ACTIVE),
-        )
-    }
-
     @Test
     fun theExampleLedgerIsTheSameOnBothSides() {
         val a = Phone()
@@ -123,6 +93,15 @@ class SyncEndToEndTest {
         assertTrue(b.sync().filesReceived >= 1)
         assertTrue(File(b.folder, path).readBytes().contentEquals(bytes))
         assertEquals(0, b.sync().filesReceived)
+        // One byte more than the server accepts: it is not sent at all, and the phone can say so.
+        val large = uuid()
+        val largePath = "attachments/$large.mp4"
+        RandomAccessFile(File(a.folder, largePath), "rw").use { it.setLength((100L shl 20) + 1) }
+        a.fixture.writer.records.attach(AttachmentOwner(AttachmentOwner.Kind.EXPENSE, expense), DraftAttachment(large, "v.mp4", largePath, "video/mp4", AttachmentType.OTHER, (100L shl 20) + 1, null, null))
+        val result = a.sync()
+        assertEquals(1, result.filesTooLarge)
+        assertEquals(0, result.filesNotSent)
+        assertEquals(100L shl 20, result.maxFileBytes)
     }
 
     @Test
@@ -143,6 +122,31 @@ class SyncEndToEndTest {
         assertTrue(left.events.any { it.id == mine.transactionId })
     }
 
+    /** The connection breaks right after something was left out, so the next sync must still know that it has to come again. */
+    @Test
+    fun whatAnInterruptedDownloadLeftOutComesAgain() {
+        val a = Phone(); val b = Phone()
+        ExampleLedger.loadInto(a.fixture.writer)
+        a.sync(); b.sync()
+        // A keeps using an example account while B deletes the example, offline.
+        val hdfc = a.fixture.snapshot().sources.first { it.name == "HDFC Savings" }.id
+        val mine = a.fixture.purchase(hdfc, 5_000, ist(2026, 10, 30), title = "Mine", platform = "Mine")
+        a.sync()
+        for (stopAfter in 1..60) {
+            var parts = 0
+            try {
+                b.sync(chunk = 1, whileSyncing = { if (ExampleLedger.isLoaded(b.fixture.snapshot())) ExampleLedger.removeFrom(b.fixture.writer, b.replica) }) { _, _, received ->
+                    if (received > 0 && ++parts == stopAfter) throw SyncError("Connection lost", SyncError.Kind.OFFLINE)
+                }
+            } catch (error: SyncError) {
+                if (error.message != "Connection lost") throw error
+            }
+        }
+        repeat(3) { a.sync(); b.sync() }
+        assertSame(a, b)
+        assertTrue(b.fixture.snapshot().events.any { it.id == mine.transactionId })
+    }
+
     @Test
     fun anyMixOfEditsAndSyncsEndsTheSame() {
         for (seed in 1..4) {
@@ -152,7 +156,15 @@ class SyncEndToEndTest {
             repeat(250) {
                 val phone = phones.random(random)
                 if (random.nextInt(6) == 0) {
-                    phone.sync(chunk = 1 + random.nextInt(9), whileSyncing = { if (random.nextInt(3) == 0) repeat(3) { edit(phone, random) } })
+                    // One sync in four loses its connection somewhere along the way.
+                    val drops = random.nextInt(4) == 0
+                    try {
+                        phone.sync(chunk = 1 + random.nextInt(9), whileSyncing = { if (random.nextInt(3) == 0) repeat(3) { edit(phone, random) } }) { _, _, _ ->
+                            if (drops && random.nextInt(8) == 0) throw SyncError("Connection lost", SyncError.Kind.OFFLINE)
+                        }
+                    } catch (error: SyncError) {
+                        if (error.message != "Connection lost") throw error
+                    }
                 } else edit(phone, random)
             }
             repeat(3) { phones.forEach { it.sync() } }
@@ -203,54 +215,18 @@ class SyncEndToEndTest {
         assertTrue(other.message!!, other.kind != SyncError.Kind.SIGNED_OUT)
     }
 
-    private fun assertSame(a: Phone, b: Phone) {
-        assertEquals(dump(a.fixture.driver), dump(b.fixture.driver))
-        assertEquals(emptyList<List<String?>>(), TestLedger.strings(b.fixture.driver, "PRAGMA foreign_key_check"))
-    }
-
     companion object {
-        private const val PASSWORD = "a test password"
-        private lateinit var address: String
-        private var server: Process? = null
+        private var server: TestServer? = null
+        private val address get() = server!!.address
 
         @BeforeClass @JvmStatic
-        fun startServer() {
-            val web = File(TestLedger.migrationsDir.absoluteFile.parentFile, "web")
-            val tsx = File(web, "node_modules/.bin/tsx")
-            assumeTrue("Run npm install in web/ to include this test", tsx.exists() && runCatching { ProcessBuilder("node", "--version").start().waitFor() }.getOrDefault(1) == 0)
-            val port = ServerSocket(0).use { it.localPort }
-            address = "http://localhost:$port"
-            val process = ProcessBuilder(tsx.path, "src/main.ts").directory(web).redirectErrorStream(true).apply {
-                environment() += mapOf("PORT" to "$port", "PUBLIC_URL" to address, "DATA_DIR" to Files.createTempDirectory("web").toString())
-            }.start()
-            server = process
-            val output = process.inputStream.bufferedReader()
-            val code = generateSequence { output.readLine() }.firstNotNullOf { Regex("Setup code: (\\S+)").find(it)?.groupValues?.get(1) }
-            Thread { output.forEachLine { println("server: $it") } }.apply { isDaemon = true }.start()
-            (URL("$address/setup").openConnection() as HttpURLConnection).run {
-                requestMethod = "POST"; doOutput = true; instanceFollowRedirects = false
-                outputStream.use { it.write("code=$code&password=${PASSWORD.replace(' ', '+')}&repeat=${PASSWORD.replace(' ', '+')}".toByteArray()) }
-                check(responseCode == 303) { "Setup answered $responseCode" }
-            }
-        }
+        fun startServer() { server = TestServer.start() }
 
         @AfterClass @JvmStatic
-        fun stopServer() {
-            server?.run { destroy(); waitFor(10, TimeUnit.SECONDS) }
-        }
-
-        /** Every synced table as text. Until someone edits a built-in record, its creation time differs per device. */
-        private fun dump(driver: SqlDriver): String {
-            val untouched = TestLedger.strings(driver, "SELECT record_id FROM sync_change WHERE changed_at < '1971'").map { it.single() }.toSet()
-            return TestLedger.strings(driver, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%' ORDER BY name").joinToString("\n") { (table) ->
-                val columns = TestLedger.strings(driver, "SELECT name FROM pragma_table_info('$table')").map { it.single()!! }
-                val rows = TestLedger.strings(driver, "SELECT ${columns.joinToString()} FROM $table", columns.size).map { row ->
-                    if (row.first() in untouched) row.filterIndexed { index, _ -> !columns[index].endsWith("ted_at") } else row
-                }
-                "$table\n" + rows.map { it.toString() }.sorted().joinToString("\n")
-            }
-        }
+        fun stopServer() { server?.stop() }
     }
+
+    private fun Phone(clock: Clock = Clock.System) = Phone(address, clock)
 }
 
 /** What someone types as the server address. */

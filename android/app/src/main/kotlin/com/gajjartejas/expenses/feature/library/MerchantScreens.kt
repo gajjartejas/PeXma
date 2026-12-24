@@ -62,12 +62,14 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.StatusPill
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.feature.purchase.SavedAttachment
@@ -114,7 +116,7 @@ fun MerchantsScreen(nav: NavController) {
     var showArchived by rememberSaveable { mutableStateOf(false) }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
-    val stats = remember(engine) { merchantStats(engine) }
+    val stats = rememberReport(snapshot.expenses.size, engine) { merchantStats(engine) } ?: run { Loading(); return }
     val archivedCount = snapshot.platforms.count { it.isArchived }
     val activeCount = snapshot.platforms.size - archivedCount
     val visible = remember(snapshot, query, showArchived) {
@@ -167,9 +169,7 @@ fun MerchantsScreen(nav: NavController) {
                 )
             }
             else -> item(key = "list") {
-                RowGroup {
-                    visible.forEachIndexed { i, platform ->
-                        if (i > 0) GroupDivider()
+                LongGroup(visible) { platform ->
                         val s = stats[platform.id]
                         MediaRow(
                             title = platform.name,
@@ -183,7 +183,6 @@ fun MerchantsScreen(nav: NavController) {
                             trailing = if (platform.isArchived) ({ StatusPill("Archived") }) else null,
                             onClick = { nav.navigate(EditMerchantRoute(platform.id)) },
                         )
-                    }
                 }
             }
         }
@@ -277,7 +276,8 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
         else -> null
     }
     val webError = websiteError(website)
-    val stats = remember(engine, id) { merchantStats(engine)[id] }
+    val allStats = rememberReport(snapshot.expenses.size, engine) { merchantStats(engine) }
+    val stats = allStats?.get(id)
     val existingLogo = existing?.logoAttachmentId?.takeIf { !removeLogo }?.let { snapshot.attachmentById[it] }
     val draft = logoDraft
     val logoPath = draft?.let { it.thumbnailPath ?: it.localPath } ?: existingLogo?.let { it.thumbnailPath ?: it.localPath }
@@ -378,7 +378,8 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
         if (existing != null) {
             SectionHeader("Manage")
             Text(
-                if (stats == null) "No purchases recorded at ${existing.name} yet."
+                if (allStats == null) "Counting purchases…"
+                else if (stats == null) "No purchases recorded at ${existing.name} yet."
                 else "${plural(stats.purchases, "purchase")} · ${stats.paidText(engine.context.currency)} paid",
                 style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

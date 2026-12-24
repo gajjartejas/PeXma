@@ -113,7 +113,6 @@ data class Expense(
     val description: String?,
     val status: ExpenseStatus,
     val isSubscription: Boolean?,
-    val createdAt: Instant,
     val archivedAt: Instant?,
     val categoryIds: List<String>,
     val lines: List<ExpenseLine>,
@@ -123,8 +122,6 @@ data class Expense(
 }
 
 data class Entry(
-    val id: String,
-    val transactionId: String,
     val sourceId: String,
     val direction: EntryDirection,
     val amountMinor: Long,
@@ -165,6 +162,7 @@ data class LedgerEvent(
     val categoryLabels: List<String>,
     val allocations: List<CategoryShare>,
     val conversion: Conversion?,
+    val valuations: List<Valuation>,
     val attachmentIds: List<String>,
 ) {
     val money get() = Money(amountMinor, currency)
@@ -179,7 +177,7 @@ data class LedgerEvent(
 
     /** Statement direction of a single-sided event (purchase debit, cashback credit). Null for two-sided transfers. */
     val direction: EntryDirection?
-        get() = entries.map { it.direction }.distinct().singleOrNull()
+        get() = entries.firstOrNull()?.direction?.takeIf { first -> entries.all { it.direction == first } }
 }
 
 data class Link(
@@ -188,11 +186,9 @@ data class Link(
     val targetId: String,
     val type: RelationshipType,
     val description: String?,
-    val createdAt: Instant,
 )
 
 data class Valuation(
-    val transactionId: String,
     val currency: String,
     val status: ValuationStatus,
     val equivalentMinor: Long?,

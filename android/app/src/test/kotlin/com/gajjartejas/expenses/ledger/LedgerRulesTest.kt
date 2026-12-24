@@ -1,5 +1,6 @@
 package com.gajjartejas.expenses.ledger
 
+import com.gajjartejas.expenses.TestLedger
 import com.gajjartejas.expenses.core.model.BudgetPeriod
 import com.gajjartejas.expenses.core.model.EntryDirection
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
@@ -235,7 +236,7 @@ class LedgerRulesTest {
             assertEquals(138_300, summary.netCostMinor)
             assertEquals(138_300, snap.balanceOf(cardId))
             assertEquals(138_300, engine().total(month(2026, 10)).netMinor)
-            assertTrue(snap.audit.any { it.entityId == p.transactionId && it.description!!.contains("Price matched") })
+            assertEquals(1, TestLedger.scalarLong(driver, "SELECT count(*) FROM audit_log WHERE entity_id = '${p.transactionId}' AND description LIKE '%Price matched%'"))
             // The original posting is preserved.
             assertEquals(139_800, snap.eventById[p.transactionId]!!.amountMinor)
         }
@@ -297,7 +298,7 @@ class LedgerRulesTest {
             val link = snapshot().linksFrom[tax]!!.single()
             writer.unlink(link.id)
             assertEquals(3, snapshot().events.size)
-            assertTrue(snapshot().audit.any { it.action == com.gajjartejas.expenses.core.model.AuditAction.RELATIONSHIP_REMOVED })
+            assertEquals(2, TestLedger.scalarLong(driver, "SELECT count(*) FROM audit_log WHERE action = 'RELATIONSHIP_REMOVED'"))
         }
     }
 

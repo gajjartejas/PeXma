@@ -275,7 +275,8 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
     }
     val file = remember(record.localPath) { container.files.file(record.localPath) }
     val exists = remember(file) { file.exists() }
-    val owners = snapshot.attachmentOwners[attachmentId].orEmpty()
+    var unreadable by remember(file) { mutableStateOf(false) }
+    val owners = remember(snapshot, attachmentId) { snapshot.ownersOf(attachmentId) }
     val logoFor = snapshot.platforms.filter { it.logoAttachmentId == attachmentId }
 
     LedgerScaffold(
@@ -287,12 +288,14 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
         item(key = "preview") {
             when {
                 !exists -> PreviewUnavailable(Icons.Outlined.BrokenImage, "The file is missing from app storage. Its details are kept below.")
+                unreadable -> PreviewUnavailable(Icons.Outlined.BrokenImage, "This picture could not be opened. The file may be damaged or of a type this phone cannot show.")
                 record.type == AttachmentType.IMAGE -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Surface(shape = RoundedCornerShape(Dimens.cardRadius), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         Zoomable {
                             AsyncImage(
                                 model = file,
                                 contentDescription = "Receipt image ${record.fileName}",
+                                onError = { unreadable = true },
                                 contentScale = ContentScale.FillWidth,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
                             )

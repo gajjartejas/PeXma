@@ -5,6 +5,7 @@ import { CATEGORY } from '../src/ledger/seed.js';
 import { type LedgerWriter, newId } from '../src/ledger/writer.js';
 import { Engine } from '../src/reporting/engine.js';
 import { Snapshot } from '../src/reporting/snapshot.js';
+import { expectWhole } from './fixture.js';
 import { dump, Phone } from './phone.js';
 import { TestServer } from './server.js';
 
@@ -157,6 +158,7 @@ it.each([1, 2, 3, 4, 5, 6])(
       try {
         step(place.sql, place.writer, pick);
         edits++;
+        if (edits % 5 === 0) expectWhole(server.context.engine().data, server.context.sql);
       } catch (error) {
         if (!(error instanceof LedgerError)) throw error; // A rule refused it, as it would for a person.
       }

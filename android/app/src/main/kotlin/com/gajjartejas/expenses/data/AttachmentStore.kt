@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -17,6 +19,7 @@ import com.gajjartejas.expenses.ledger.IdGenerator
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -44,17 +47,23 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
         val target = file(relative).apply { parentFile?.mkdirs() }
         val digest = MessageDigest.getInstance("SHA-256")
         var size = 0L
-        resolver.openInputStream(uri)!!.use { input ->
-            target.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    digest.update(buffer, 0, read)
-                    output.write(buffer, 0, read)
-                    size += read
+        try {
+            resolver.openInputStream(uri)!!.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        digest.update(buffer, 0, read)
+                        output.write(buffer, 0, read)
+                        size += read
+                    }
                 }
             }
+        } catch (failure: Exception) {
+            target.delete() // Part of a large file is no use and takes up space.
+            throw failure
         }
         val type = AttachmentType.fromMime(mime)
         val thumbnail = if (type == AttachmentType.IMAGE) makeThumbnail(target, id) else null
@@ -86,17 +95,37 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
         context.startActivity(Intent.createChooser(intent, record.fileName))
     }
 
+    /** A small copy for lists, or null when the file is not a picture this phone can read. A picture of any size is read in small. */
     fun makeThumbnail(source: File, id: String): String? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.path, bounds)
+        // By the shorter side, so that a long screenshot or a panorama does not shrink to a thread.
         var sample = 1
-        while (bounds.outWidth / sample > 512 || bounds.outHeight / sample > 512) sample *= 2
-        val bitmap = BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= THUMBNAIL) sample *= 2
+        val decoded = BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val bitmap = upright(decoded, source)
         val relative = "thumbnails/$id.jpg"
         file(relative).apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
         bitmap.recycle()
         relative
     }.getOrNull()
+
+    /** Cameras store a picture as the sensor saw it and note which way is up. */
+    private fun upright(bitmap: Bitmap, source: File): Bitmap {
+        val turn = Matrix().apply {
+            when (ExifInterface(source.path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> postRotate(180f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> { postRotate(90f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_90 -> postRotate(90f)
+                ExifInterface.ORIENTATION_TRANSVERSE -> { postRotate(270f); postScale(-1f, 1f) }
+                ExifInterface.ORIENTATION_ROTATE_270 -> postRotate(270f)
+            }
+        }
+        if (turn.isIdentity) return bitmap
+        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, turn, true).also { if (it !== bitmap) bitmap.recycle() }
+    }
 
     /** Removes files for drafts that were never saved. */
     suspend fun discard(drafts: List<DraftAttachment>) = withContext(Dispatchers.IO) {
@@ -114,5 +143,10 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
                 if (relative !in referenced && System.currentTimeMillis() - f.lastModified() > 60 * 60 * 1000) f.delete()
             }
         }
+    }
+
+    private companion object {
+        /** The shorter side of a thumbnail is at least this many pixels, and less than twice as many. */
+        const val THUMBNAIL = 160
     }
 }

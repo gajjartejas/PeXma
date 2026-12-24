@@ -34,6 +34,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
@@ -41,6 +42,7 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.feature.insights.plural
@@ -59,9 +61,9 @@ private fun accountName(snapshot: LedgerSnapshot, event: LedgerEvent): String =
 fun PendingConversionsScreen(nav: NavController) {
     val engine = rememberEngine()
     if (engine == null) { Loading(); return }
-    val pendingByCurrency = remember(engine) {
+    val pendingByCurrency = rememberReport(engine.snapshot.events.size, engine) {
         engine.valuationCurrencies().associateWith { engine.pendingConversions(it) }.filterValues { it.isNotEmpty() }
-    }
+    } ?: run { Loading(); return }
     val pending = pendingByCurrency.values.flatten()
     val reporting = engine.context.currency
     val currencyNames = pendingByCurrency.keys.ifEmpty { setOf(reporting) }.joinToString(" or ")
@@ -91,10 +93,8 @@ fun PendingConversionsScreen(nav: NavController) {
         }
         pendingByCurrency.forEach { (currency, events) -> item(key = "rows-$currency") {
             if (pendingByCurrency.size > 1) SectionHeader("Needs a value in $currency")
-            RowGroup {
-                events.forEachIndexed { i, event ->
-                    if (i > 0) GroupDivider()
-                    val row = engine.row(event)
+            LongGroup(events) { event ->
+                    val row = remember(engine, event) { engine.row(event) }
                     LedgerRow(
                         title = row.title,
                         subtitle = "${accountName(snapshot, event)} · Posted ${LedgerDates.day(row.date)}",
@@ -106,7 +106,6 @@ fun PendingConversionsScreen(nav: NavController) {
                         accessibilityLabel = "${row.title}, ${MoneyFormatter.format(event.money)} from ${accountName(snapshot, event)}, " +
                             "posted ${LedgerDates.day(row.date)}, needs a value in $currency",
                     )
-                }
             }
         } }
     }
@@ -140,7 +139,7 @@ fun SaveEquivalentScreen(nav: NavController, transactionId: String, targetCurren
         }
         return
     }
-    val saved = snapshot.valuationsByEvent[event.id].orEmpty().firstOrNull { it.currency == currency && it.status == ValuationStatus.SAVED }
+    val saved = event.valuations.firstOrNull { it.currency == currency && it.status == ValuationStatus.SAVED }
     val bankConversion = event.conversion?.takeIf { it.convertedCurrency == currency }
     var amountText by rememberSaveable {
         mutableStateOf(

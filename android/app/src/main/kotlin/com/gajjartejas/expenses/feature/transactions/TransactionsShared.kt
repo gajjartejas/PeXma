@@ -45,6 +45,7 @@ import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.reporting.SpendingEngine
+import com.gajjartejas.expenses.reporting.TextSearch
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -92,25 +93,10 @@ internal fun LedgerSnapshot.reversalsOf(cashback: LedgerEvent): List<LedgerEvent
 internal fun LedgerSnapshot.linkedPurchaseOf(cashback: LedgerEvent): LedgerEvent? =
     linksFrom[cashback.id].orEmpty().firstOrNull { it.type == RelationshipType.CASHBACK_FOR }?.let { eventById[it.targetId] }
 
-/** Text a user might type to find a purchase: title, description, merchant, items and account. */
-internal fun LedgerSnapshot.purchaseSearchText(event: LedgerEvent): String = buildString {
-    fun add(s: String?) { if (!s.isNullOrBlank()) append(s.lowercase()).append(' ') }
-    val expense = effectiveExpense(event)
-    add(expense?.title); add(expense?.description); add(event.description); add(event.notes)
-    expense?.platformId?.let { add(platformById[it]?.name) }
-    expense?.lines?.forEach { add(itemById[it.itemId]?.name); add(itemById[it.itemId]?.company) }
-    event.entries.forEach { add(sourceById[it.sourceId]?.name) }
-}
-
-/** Purchases (not failed or cancelled) matching every word of [query], newest first. A blank query lists them all. */
+/** The newest purchases (not failed or cancelled) that match every word of [query]. A blank query matches them all. */
 internal fun LedgerSnapshot.searchPurchases(query: String, limit: Int = 40): List<LedgerEvent> {
-    val words = query.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    return events.asSequence()
-        .filter { it.type == TransactionType.PURCHASE && it.isLive }
-        .filter { e -> words.isEmpty() || purchaseSearchText(e).let { text -> words.all { it in text } } }
-        .sortedWith(compareByDescending<LedgerEvent> { it.effectiveInstant }.thenBy { it.id })
-        .take(limit)
-        .toList()
+    val text = TextSearch(this, query)
+    return events.asSequence().filter { it.type == TransactionType.PURCHASE && it.isLive && (text.isBlank || text.matches(it)) }.take(limit).toList()
 }
 
 /** Accounts that can receive a new entry; [currency] narrows to one currency, [keep] keeps a current choice. */

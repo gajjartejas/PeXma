@@ -28,14 +28,17 @@ import com.gajjartejas.expenses.data.LedgerRepository
 import com.gajjartejas.expenses.db.LedgerDb
 import java.io.File
 import java.security.KeyStore
+import java.text.NumberFormat
 import java.time.Instant
 import java.util.concurrent.TimeUnit
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -83,23 +86,27 @@ class SyncManager(
 
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
+
+    /** What a long sync is doing, such as “Sent 1,200 of 4,300 records”. Null when there is nothing worth telling. */
+    private val _progress = MutableStateFlow<String?>(null)
+    val progress: StateFlow<String?> = _progress.asStateFlow()
     private val lock = Mutex()
     val replica = SyncReplica(db, driver)
 
     private val files = object : SyncFiles {
-        private fun attachments() = db.syncQueries.attachmentFiles().executeAsList()
-
         /** Paths come from the server, so only the names this app gives its own files are accepted. */
         private fun file(path: String): File? = path.takeIf(OWN_FILE::matches)?.let(store::file)
 
-        override fun local(id: String) = attachments().find { it.id == id }?.let { file(it.local_path) }?.takeIf(File::exists)
+        override fun local(id: String) = db.syncQueries.attachmentFile(id).executeAsOneOrNull()?.let { file(it.local_path) }?.takeIf(File::exists)
 
-        override fun missing() = attachments().mapNotNull { record ->
+        override fun largerThan(bytes: Long) = db.syncQueries.largeFiles(bytes).executeAsList().count { file(it)?.exists() == true }
+
+        override fun missing() = db.syncQueries.attachmentFiles().executeAsList().mapNotNull { record ->
             file(record.local_path)?.takeUnless(File::exists)?.let { SyncFiles.Missing(record.id, it, record.checksum) }
         }
 
         override fun arrived(file: SyncFiles.Missing) {
-            if (attachments().any { it.id == file.id && it.thumbnail_path != null }) store.makeThumbnail(file.target, file.id)
+            if (db.syncQueries.attachmentFile(file.id).executeAsOneOrNull()?.thumbnail_path != null) store.makeThumbnail(file.target, file.id)
         }
     }
 
@@ -147,6 +154,7 @@ class SyncManager(
 
     /** Returns null when it worked, or what went wrong. */
     suspend fun sync(): SyncError? = withContext(Dispatchers.IO) {
+        val job = coroutineContext
         lock.withLock {
             if (!isConnected()) return@withContext null
             val stored = context.syncStore.data.first()
@@ -154,14 +162,26 @@ class SyncManager(
             try {
                 val token = stored[Keys.token]?.let(TokenCipher::decrypt)
                     ?: throw SyncError("Sign in again to keep syncing", SyncError.Kind.SIGNED_OUT)
-                val result = SyncClient(replica, SyncServer(stored[Keys.server].orEmpty(), token), files, clock).sync()
+                val result = SyncClient(replica, SyncServer(stored[Keys.server].orEmpty(), token), files, clock, progress = { sent, of, received ->
+                    tell(sent, of, received)
+                    job.ensureActive() // Android allows background work ten minutes. A longer sync goes on the next time.
+                }).sync()
                 if (result.received + result.filesReceived > 0) ledger.refresh()
                 context.syncStore.edit {
                     it[Keys.lastSync] = Iso.instant(clock.now())
-                    if (result.filesNotSent > 0) it[Keys.problem] = "Some files were not accepted by the server. They may be too large." else it.remove(Keys.problem)
+                    val n = result.filesTooLarge
+                    val problem = when {
+                        n > 0 -> "${if (n == 1) "1 file is" else "$n files are"} larger than the ${result.maxFileBytes shr 20} MB your server accepts, so ${if (n == 1) "it stays" else "they stay"} on this phone only."
+                        result.filesNotSent > 0 -> "Some files did not reach the server. They are sent again with the next sync."
+                        else -> null
+                    }
+                    if (problem == null) it.remove(Keys.problem) else it[Keys.problem] = problem
                 }
                 null
-            } catch (error: SyncError) {
+            } catch (failure: Exception) {
+                ledger.refresh() // Part of the server's changes may be stored already.
+                if (failure is CancellationException) throw failure
+                val error = failure as? SyncError ?: SyncError("Sync stopped because of an unexpected problem: ${failure.message}", SyncError.Kind.REFUSED)
                 context.syncStore.edit {
                     if (error.kind == SyncError.Kind.SIGNED_OUT) it[Keys.signedOut] = "1"
                     it[Keys.problem] = if (error.kind == SyncError.Kind.SIGNED_OUT) "This phone no longer has access. Sign in again to keep syncing." else error.message.orEmpty()
@@ -169,11 +189,22 @@ class SyncManager(
                 error
             } finally {
                 _running.value = false
+                _progress.value = null
             }
         }
     }
 
+    private fun tell(sent: Int, of: Int, received: Int) {
+        fun count(n: Int) = NumberFormat.getIntegerInstance().format(n)
+        _progress.value = when {
+            received > WORTH_TELLING -> "Received ${count(received)} records"
+            of > WORTH_TELLING -> "Sent ${count(sent)} of ${count(of)} records"
+            else -> null
+        }
+    }
+
     private companion object {
+        const val WORTH_TELLING = 500
         val OWN_FILE = Regex("attachments/[0-9a-f-]{36}\\.[A-Za-z0-9]{1,10}")
     }
 }

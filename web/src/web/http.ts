@@ -142,7 +142,9 @@ export class Web {
   private async read(req: Request, res: Response): Promise<{ fields: Fields; files: readonly Upload[] }> {
     if (req.is('multipart/form-data')) {
       await new Promise<void>((resolve, reject) =>
-        this.upload(req, res, (error: unknown) => (error ? reject(uploadError(error)) : resolve())),
+        this.upload(req, res, (error: unknown) =>
+          error ? reject(uploadError(error, this.context.config.maxUploadBytes)) : resolve(),
+        ),
       );
     }
     const files = Array.isArray(req.files) ? req.files : [];
@@ -230,9 +232,14 @@ export async function discard(files: readonly Upload[]): Promise<void> {
   await Promise.all(files.map((file) => rm(file.path, { force: true })));
 }
 
-function uploadError(error: unknown): unknown {
+function uploadError(error: unknown, limit: number): unknown {
   if (!(error instanceof multer.MulterError)) return error;
-  return new HttpError(413, error.code === 'LIMIT_FILE_SIZE' ? 'That file is too large.' : 'That upload could not be read.');
+  return new HttpError(
+    413,
+    error.code === 'LIMIT_FILE_SIZE'
+      ? `That file is too large. This server accepts files up to ${limit / 1024 / 1024} MB.`
+      : 'That upload could not be read.',
+  );
 }
 
 export const param = (req: Request, name: string): string => {

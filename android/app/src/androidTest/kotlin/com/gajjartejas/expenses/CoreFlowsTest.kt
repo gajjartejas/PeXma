@@ -60,12 +60,12 @@ class CoreFlowsTest : LedgerUiTest() {
         go(MoreRoute)
         click("Remove example ledger")
         click("Remove example")
-        // Look for the message first: it covers the last row, and on a slow device it is gone before the totals change.
-        waitText("Example ledger removed")
-        rule.waitUntil(8_000) { !ExampleLedger.isLoaded(snapshot) }
-        assertTrue(snapshot.events.none { ExampleLedger.owns(it.id) } && snapshot.expenses.none { ExampleLedger.owns(it.id) })
-        rule.mainClock.advanceTimeBy(5_000)
-        rule.waitUntil(8_000) { rule.onAllNodes(hasText("Example ledger removed")).fetchSemanticsNodes().isEmpty() }
+        // It says so, and names what stays because records of other tests use it. The message covers the last row for a while.
+        val message = hasText("Example ledger removed") or hasText("Example removed. Kept", substring = true)
+        rule.waitUntil(8_000) { rule.onAllNodes(message).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(8_000) { snapshot.events.none { ExampleLedger.owns(it.id) } && snapshot.expenses.none { ExampleLedger.owns(it.id) } }
+        rule.mainClock.advanceTimeBy(11_000)
+        rule.waitUntil(8_000) { rule.onAllNodes(message).fetchSemanticsNodes().isEmpty() }
         click("Load example ledger")
         click("Load example")
         rule.waitUntil(8_000) { ExampleLedger.isLoaded(snapshot) }

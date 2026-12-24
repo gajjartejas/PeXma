@@ -7,6 +7,21 @@ import type { Upload } from './http.js';
 /** Files a browser may show inside the page. Anything else is only downloaded, so a file can never run as a page here. */
 export const VIEWABLE: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
 
+/** Lists show a picture beside its name only when it is light. A few phone photos at full size would be heavier than the page. */
+const LIGHT = 300_000;
+export const listImage = (file: {
+  readonly id: string;
+  readonly mime_type: string;
+  readonly size_bytes: number;
+}): string | null =>
+  file.mime_type.startsWith('image/') && VIEWABLE.has(file.mime_type) && file.size_bytes <= LIGHT
+    ? `/attachments/${file.id}/file`
+    : null;
+
+/** What to put beside a name in a list: the picture, or an icon in its place. */
+export const withImage = <I extends string>(image: string | null, icon: I): { readonly image: string } | { readonly icon: I } =>
+  image === null ? { icon } : { image };
+
 const EXTENSIONS: Readonly<Record<string, string>> = {
   'image/jpeg': 'jpg',
   'image/png': 'png',

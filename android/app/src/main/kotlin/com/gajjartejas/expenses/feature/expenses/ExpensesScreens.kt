@@ -43,6 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
+import com.gajjartejas.expenses.core.model.Category
+import com.gajjartejas.expenses.core.model.LedgerEvent
 import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.money.SignStyle
@@ -57,6 +59,7 @@ import com.gajjartejas.expenses.core.ui.components.GroupDivider
 import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.ScrollingChips
@@ -69,6 +72,7 @@ import com.gajjartejas.expenses.feature.common.ActivityRowItem
 import com.gajjartejas.expenses.feature.common.RangeFields
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberRange
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.toggle
 import com.gajjartejas.expenses.feature.home.openActivity
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
@@ -77,6 +81,31 @@ import com.gajjartejas.expenses.navigation.FilterRoute
 import com.gajjartejas.expenses.navigation.SearchRoute
 import com.gajjartejas.expenses.reporting.ActivityFilter
 import com.gajjartejas.expenses.reporting.QuickFilter
+import com.gajjartejas.expenses.reporting.SpendingEngine
+import com.gajjartejas.expenses.reporting.SpendingTotal
+import java.time.LocalDate
+
+private class Day(val date: LocalDate, val events: List<LedgerEvent>, val net: String)
+
+private class PeriodReport(val total: SpendingTotal, val categories: List<Category>, val count: Int, val days: List<Day>)
+
+private fun periodReport(engine: SpendingEngine, range: DateRange, filter: ActivityFilter): PeriodReport {
+    val total = engine.total(range, filter)
+    val events = engine.eventsIn(range, filter)
+    // From the allocations, so a category whose only posting still lacks a conversion is offered too.
+    val used = engine.impactsIn(range).flatMapTo(HashSet()) { impact -> impact.event.allocations.map { it.categoryId } }
+    val days = events.groupBy { LedgerDates.localDate(it.effectiveInstant, engine.context.zone) }.map { (date, dayEvents) ->
+        val impacts = dayEvents.mapNotNull { engine.impact(it) }
+        val known = impacts.mapNotNull { it.signedMinor }
+        val missing = impacts.any { it.isIncomplete }
+        Day(date, dayEvents, when {
+            missing && known.isEmpty() -> "Not converted"
+            missing -> "${MoneyFormatter.format(known.sum(), total.currency)} · incomplete"
+            else -> MoneyFormatter.format(known.sum(), total.currency)
+        })
+    }
+    return PeriodReport(total, used.map(engine::topLevel).distinct().mapNotNull { engine.snapshot.categoryById[it] }.sortedBy { it.name }, events.size, days)
+}
 
 /** 03 · Expenses: purchases and credits grouped by posting date. 06 is its empty state. */
 @Composable
@@ -86,18 +115,12 @@ fun ExpensesScreen(nav: NavController) {
     val range = rememberRange()
     val filter by container.reporting.filter.collectAsStateWithLifecycle()
     if (engine == null) { Loading(); return }
-    val rows = remember(engine, range, filter) { engine.activity(range, filter) }
-    val total = remember(engine, range, filter) { engine.total(range, filter) }
-    val topCategories = remember(engine, range) {
-        // From the allocations, so a category whose only posting still lacks a conversion is offered too.
-        engine.impactsIn(range).flatMap { it.event.allocations }.map { engine.topLevel(it.categoryId) }.distinct()
-            .mapNotNull { engine.snapshot.categoryById[it] }.sortedBy { it.name }
-    }
-    val grouped = remember(rows) { rows.groupBy { it.date } }
+    val report = rememberReport(engine.sizeOf(range), engine, range, filter) { periodReport(engine, range, filter) } ?: run { Loading(); return }
+    val total = report.total
 
     LedgerScaffold(
         title = "Expenses",
-        context = "${LedgerDates.range(range)} · ${rows.size} ${if (rows.size == 1) "entry" else "entries"}",
+        context = "${LedgerDates.range(range)} · ${report.count} ${if (report.count == 1) "entry" else "entries"}",
         actions = {
             IconButton(onClick = { nav.navigate(SearchRoute) }) { Icon(Icons.Outlined.Search, contentDescription = "Search") }
             IconButton(onClick = { nav.navigate(FilterRoute) }) {
@@ -114,7 +137,7 @@ fun ExpensesScreen(nav: NavController) {
         item(key = "chips") {
             val selected = filter.categoryIds
             ScrollingChips(
-                options = listOf<String?>(null) + topCategories.map { it.id },
+                options = listOf<String?>(null) + report.categories.map { it.id },
                 selected = if (selected.isEmpty()) setOf(null) else selected.map { it as String? }.toSet(),
                 label = { id -> id?.let { engine.snapshot.categoryName(it) } ?: "All categories" },
                 onToggle = { id ->
@@ -135,28 +158,19 @@ fun ExpensesScreen(nav: NavController) {
                 }
             }
         }
-        if (rows.isEmpty()) {
+        if (report.count == 0) {
             item(key = "empty") { NoMatchingActivity(range, filter, onAdjust = { nav.navigate(DateRangeRoute) }, onClear = { container.reporting.setFilter(ActivityFilter()) }) }
         }
-        grouped.forEach { (date, dayRows) ->
-            item(key = "d-$date") {
-                val known = dayRows.mapNotNull { it.impact?.signedMinor }
-                val missing = dayRows.any { it.impact?.isIncomplete == true }
-                val dayText = when {
-                    missing && known.isEmpty() -> "Not converted"
-                    missing -> "${MoneyFormatter.format(known.sum(), total.currency)} · incomplete"
-                    else -> MoneyFormatter.format(known.sum(), total.currency)
-                }
-                SectionHeader(LedgerDates.dayWithWeekday(date), action = {
-                    Text(dayText, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        report.days.forEach { day ->
+            item(key = "d-${day.date}") {
+                SectionHeader(LedgerDates.dayWithWeekday(day.date), action = {
+                    Text(day.net, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 })
             }
-            item(key = "g-$date") {
-                RowGroup {
-                    dayRows.forEachIndexed { i, row ->
-                        if (i > 0) GroupDivider()
-                        ActivityRowItem(row, onClick = { nav.openActivity(row) })
-                    }
+            item(key = "g-${day.date}") {
+                LongGroup(day.events) { event ->
+                    val row = remember(engine, event) { engine.row(event) }
+                    ActivityRowItem(row, onClick = { nav.openActivity(row) })
                 }
             }
         }
@@ -192,7 +206,8 @@ fun SearchScreen(nav: NavController) {
     var query by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
-    val results = remember(engine, query) { engine?.search(query).orEmpty() }
+    // The words searched for stay with what they found, since a large ledger answers a moment after the typing.
+    val (searched, results) = rememberReport(engine?.snapshot?.events?.size ?: 0, engine, query) { query to engine?.search(query).orEmpty() } ?: ("" to emptyList())
     Scaffold(
         modifier = Modifier.imePadding(),
         topBar = {
@@ -223,7 +238,8 @@ fun SearchScreen(nav: NavController) {
                 query.isBlank() -> item {
                     EmptyState(Icons.Outlined.ManageSearch, "Search expenses", "Type a merchant, item, account or note. Results include rewards and refunds linked to a purchase.")
                 }
-                results.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "No results for “$query”", "Check the spelling or try fewer words.") }
+                searched.isBlank() -> item { Loading() }
+                results.isEmpty() -> item { EmptyState(Icons.Outlined.SearchOff, "No results for “$searched”", "Check the spelling or try fewer words.") }
                 else -> {
                     item {
                         Text(
@@ -232,11 +248,9 @@ fun SearchScreen(nav: NavController) {
                         )
                     }
                     item {
-                        RowGroup {
-                            results.forEachIndexed { i, row ->
-                                if (i > 0) GroupDivider()
-                                ActivityRowItem(row, onClick = { nav.openActivity(row) }, showDate = true)
-                            }
+                        LongGroup(results) { event ->
+                            val row = remember(engine, event) { engine!!.row(event) }
+                            ActivityRowItem(row, onClick = { nav.openActivity(row) }, showDate = true)
                         }
                     }
                 }
@@ -258,8 +272,8 @@ fun FilterScreen(nav: NavController) {
     val parents = remember(snapshot) { snapshot.categories.filter { it.parentId == null && !it.isArchived } }
     val sources = remember(snapshot) { snapshot.sources.filter { !it.isArchived } }
     val methods = remember(snapshot) { snapshot.methods.filter { !it.isArchived && it.type != PaymentMethodType.UNKNOWN } + snapshot.methods.filter { it.type == PaymentMethodType.UNKNOWN } }
-    val matches = remember(engine, range, draft) { engine.activity(range, draft).size }
-    val total = remember(engine, range, draft) { engine.total(range, draft) }
+    val (matches, total) = rememberReport(engine.sizeOf(range), engine, range, draft) { engine.eventsIn(range, draft).size to engine.total(range, draft) }
+        ?: run { Loading(); return }
 
     LedgerScaffold(
         title = "Filter expenses",

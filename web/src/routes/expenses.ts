@@ -1,6 +1,6 @@
 import type { Router } from 'express';
 import * as M from '../db/model.js';
-import { formatMoney, formatQuantity, lineTotal } from '../money.js';
+import { compare, formatMoney, formatQuantity, lineTotal } from '../money.js';
 import type { Engine, ExpenseSummary } from '../reporting/engine.js';
 import { formatDay } from '../time.js';
 import { type Content, type Html, html } from '../views/html.js';
@@ -17,6 +17,7 @@ import {
   dayOf,
   formError,
   merchantFields,
+  part,
   plural,
   readClassification,
   readMerchant,
@@ -237,8 +238,12 @@ ${ui.actions(ui.submit('Save changes'))}`,
     });
   }
 
-  web.get(router, '/archived', (view) => {
-    const rows = view.engine.data.expenses.filter((row) => row.archived_at !== null).sort((a, b) => (a.date < b.date ? 1 : -1));
+  web.get(router, '/archived', (view, req) => {
+    const rows = view.engine.data.expenses
+      .filter((row) => row.archived_at !== null)
+      .toArray()
+      .sort((a, b) => compare(b.date, a.date));
+    const { shown, more } = part(req, rows);
     return page(view, {
       title: 'Archived expenses',
       context: `${plural(rows.length, 'expense')} hidden from everyday lists. Their payments still count.`,
@@ -246,8 +251,8 @@ ${ui.actions(ui.submit('Save changes'))}`,
       body:
         rows.length === 0
           ? ui.empty('archive', 'Nothing archived', 'Archive an expense from its details to hide it from browsing.')
-          : ui.group(
-              ...rows.map((row) =>
+          : html`${ui.group(
+              ...shown.map((row) =>
                 ui.row({
                   title: row.title,
                   sub: formatDay(row.date.slice(0, 10)),
@@ -256,7 +261,7 @@ ${ui.actions(ui.submit('Save changes'))}`,
                   end: postButton(view, `/expenses/${row.id}/restore`, 'Restore', { kind: 'text' }),
                 }),
               ),
-            ),
+            )}${more}`,
     });
   });
 }

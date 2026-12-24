@@ -16,11 +16,13 @@ import com.gajjartejas.expenses.data.LedgerSnapshotLoader
 import com.gajjartejas.expenses.db.LedgerDb
 import com.gajjartejas.expenses.reporting.ReportContext
 import com.gajjartejas.expenses.reporting.SpendingEngine
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
+import org.junit.Assert.assertEquals
 
 val IST: ZoneId = ZoneId.of("Asia/Kolkata")
 
@@ -31,6 +33,9 @@ fun uuid() = UUID.randomUUID().toString()
 
 val NEED = Classification(ExpenseFrequency.ONE_TIME, ExpensePredictability.PLANNED, ExpenseNecessity.IMPORTANT)
 val WANT = Classification(ExpenseFrequency.ONE_TIME, ExpensePredictability.UNPLANNED, ExpenseNecessity.OPTIONAL)
+
+val LedgerSnapshot.balances: Map<String, Long> get() = sources.associate { it.id to balanceOf(it.id) }
+val LedgerSnapshot.links get() = events.flatMap { linksFrom[it.id].orEmpty() }
 
 /** A real SQLite ledger on the JVM with helpers for the reference scenarios in AGENTS.md. */
 class LedgerFixture(url: String = JdbcSqliteDriver.IN_MEMORY) {
@@ -47,8 +52,41 @@ class LedgerFixture(url: String = JdbcSqliteDriver.IN_MEMORY) {
         writer.records.ensureDefaults()
     }
 
-    fun snapshot(): LedgerSnapshot = LedgerSnapshotLoader(db).load()
+    private val loader = LedgerSnapshotLoader(db, driver)
+    private var last: LedgerSnapshot? = null
+
+    /** The ledger as the app keeps it. Every test also checks that reading only what changed equals reading everything. */
+    fun snapshot(): LedgerSnapshot {
+        val next = last?.let(loader::update) ?: loader.load()
+        assertSameLedger(LedgerSnapshotLoader(db, driver).load(), next)
+        assertEquals(TestLedger.strings(driver, "SELECT payment_source_id, CAST(balance_minor AS INTEGER) FROM account_balance", 2).associate { (id, balance) -> id to balance!!.toLong() }, next.balances)
+        return next.also { last = it }
+    }
+
+    private fun assertSameLedger(whole: LedgerSnapshot, updated: LedgerSnapshot) {
+        assertEquals(whole.events, updated.events)
+        assertEquals(whole.expenses.associateBy { it.id }, updated.expenses.associateBy { it.id })
+        assertEquals(whole.links.toSet(), updated.links.toSet())
+        for (event in whole.events) {
+            assertEquals(event, updated.eventById[event.id])
+            assertEquals(whole.linksTo[event.id]?.toSet(), updated.linksTo[event.id]?.toSet())
+        }
+        for (expense in whole.expenses) {
+            assertEquals(expense, updated.expenseById[expense.id])
+            assertEquals(whole.eventsByExpense[expense.id], updated.eventsByExpense[expense.id])
+        }
+        fun few(s: LedgerSnapshot) = listOf(s.sources, s.methods, s.categories, s.platforms, s.items, s.budgets, s.recurring, s.snapshots, s.attachments, s.sourceAttachments, s.settings, s.seq)
+        assertEquals(few(whole), few(updated))
+    }
+
     fun engine(currency: String = "INR") = SpendingEngine(snapshot(), ReportContext(currency, IST))
+
+    /** Adds the made-up ledger of shared/large-ledger.sql. */
+    fun fill(purchases: Int) {
+        val script = File(TestLedger.migrationsDir, "../shared/large-ledger.sql").readText().replace("PURCHASES", purchases.toString())
+        val statements = script.lines().filterNot { it.startsWith("--") }.joinToString("\n").split(Regex(";\\s*\n")).filter(String::isNotBlank)
+        db.transaction { statements.forEach { driver.execute(null, it, 0) } }
+    }
 
     fun card(name: String = "ICICI Amazon Pay", lastFour: String = "4321", opening: Long = 0): String =
         writer.records.saveSource(SourceDraft(uuid(), name, PaymentSourceType.CREDIT_CARD, "INR", opening, "ICICI Bank", lastFour, 20_000_000, 18, 5))

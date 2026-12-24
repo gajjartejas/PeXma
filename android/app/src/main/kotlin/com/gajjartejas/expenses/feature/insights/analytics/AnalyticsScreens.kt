@@ -43,6 +43,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
@@ -50,6 +51,7 @@ import com.gajjartejas.expenses.feature.common.NetSpendingCard
 import com.gajjartejas.expenses.feature.common.RangeFields
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberRange
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.home.openActivity
 import com.gajjartejas.expenses.feature.insights.ChartBar
@@ -90,9 +92,9 @@ fun AnalyticsScreen(nav: NavController) {
     val settings = rememberSettings()
     if (engine == null) { Loading(); return }
     // Same calculation as the Home and Expenses headers.
-    val total = remember(engine, range, filter) { engine.total(range, filter) }
-    val weeks = remember(engine, range, filter) { engine.byWeek(range, filter) }
-    val categories = remember(engine, range, filter) { engine.byCategory(range, filter) }
+    val (total, weeks, categories) = rememberReport(engine.sizeOf(range), engine, range, filter) {
+        Triple(engine.total(range, filter), engine.byWeek(range, filter), engine.byCategory(range, filter))
+    } ?: run { Loading(); return }
     val currency = total.currency
 
     LedgerScaffold(
@@ -268,7 +270,7 @@ private fun CategoryBreakdown(lines: List<CategoryLine>, total: SpendingTotal, e
 // -------------------------------------------------------------------------------------------------
 // 08 · Category analytics
 
-private data class CategoryEvent(val impact: SpendingImpact, val row: ActivityRow, val shareMinor: Long?)
+private data class CategoryEvent(val impact: SpendingImpact, val shareMinor: Long?)
 
 private data class CategoryReport(val total: SpendingTotal, val events: List<CategoryEvent>, val subcategories: List<CategoryLine>)
 
@@ -282,7 +284,7 @@ private fun categoryReport(engine: SpendingEngine, range: com.gajjartejas.expens
             if (impact.isIncomplete) {
                 if (impact.event.allocations.isNotEmpty()) return@mapNotNull null
                 incomplete++
-                return@mapNotNull CategoryEvent(impact, engine.row(impact.event), null)
+                return@mapNotNull CategoryEvent(impact, null)
             }
             val shares = engine.shares(impact).filter { it.first == null }
             if (shares.isEmpty()) return@mapNotNull null
@@ -290,20 +292,20 @@ private fun categoryReport(engine: SpendingEngine, range: com.gajjartejas.expens
             net += share
             if (share >= 0) charges += share else credits += -share
             if (impact.event.type == TransactionType.PURCHASE && share > 0) purchases += share
-            CategoryEvent(impact, engine.row(impact.event), share)
+            CategoryEvent(impact, share)
         }
         val total = SpendingTotal(currency, net, charges, credits, purchases, incomplete, events.size)
-        return CategoryReport(total, events.sortedByDescending { it.impact.event.effectiveInstant }, emptyList())
+        return CategoryReport(total, events, emptyList())
     }
     val filter = shared.copy(categoryIds = setOf(categoryId))
     val wanted = engine.snapshot.withDescendants(categoryId)
     val total = engine.total(range, filter)
     val events = engine.impactsIn(range, filter).mapNotNull { impact ->
-        if (impact.isIncomplete) return@mapNotNull CategoryEvent(impact, engine.row(impact.event), null)
+        if (impact.isIncomplete) return@mapNotNull CategoryEvent(impact, null)
         val shares = engine.shares(impact).filter { it.first in wanted }
         if (shares.isEmpty()) return@mapNotNull null
-        CategoryEvent(impact, engine.row(impact.event), shares.sumOf { it.second })
-    }.sortedByDescending { it.impact.event.effectiveInstant }
+        CategoryEvent(impact, shares.sumOf { it.second })
+    }
     val subcategories = engine.byCategory(range, filter, parentsOnly = false).filter { it.categoryId in wanted }
     return CategoryReport(total, events, subcategories)
 }
@@ -320,7 +322,7 @@ fun CategoryAnalyticsScreen(nav: NavController, categoryId: String?) {
     val snapshot = engine.snapshot
     val category = categoryId?.let { snapshot.categoryById[it] }
     val title = if (categoryId == null) "Uncategorized" else snapshot.categoryPath(categoryId)
-    val report = remember(engine, range, filter, categoryId) { categoryReport(engine, range, filter, categoryId) }
+    val report = rememberReport(engine.sizeOf(range), engine, range, filter, categoryId) { categoryReport(engine, range, filter, categoryId) } ?: run { Loading(); return }
     val currency = report.total.currency
     val hasChildren = categoryId != null && snapshot.childrenByCategory[categoryId].orEmpty().isNotEmpty()
 
@@ -385,9 +387,18 @@ fun CategoryAnalyticsScreen(nav: NavController, categoryId: String?) {
                 )
             }
             item(key = "ev") {
-                RowGroup {
-                    report.events.forEachIndexed { i, ev ->
-                        if (i > 0) GroupDivider()
+                LongGroup(
+                    report.events,
+                    footer = {
+                        LedgerRow(
+                            title = "Net in ${category?.name ?: "Uncategorized"}",
+                            subtitle = if (report.total.isIncomplete) "Known subtotal" else plural(report.events.size, "posting"),
+                            amount = MoneyFormatter.format(report.total.netMinor, currency),
+                            amountLabel = "Total",
+                        )
+                    },
+                ) { ev ->
+                        val row = remember(engine, ev) { engine.row(ev.impact.event) }
                         val credit = (ev.shareMinor ?: 0) < 0
                         val colors = LedgerTheme.colors
                         val kind = when (ev.impact.event.type) {
@@ -398,8 +409,8 @@ fun CategoryAnalyticsScreen(nav: NavController, categoryId: String?) {
                             else -> ev.impact.event.type.label
                         }
                         LedgerRow(
-                            title = ev.row.title,
-                            subtitle = listOf(LedgerDates.day(ev.row.date), ev.row.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
+                            title = row.title,
+                            subtitle = listOf(LedgerDates.day(row.date), row.subtitle).filter { it.isNotBlank() }.joinToString(" · "),
                             icon = LedgerIcons.transaction(ev.impact.event.type),
                             iconContainer = if (credit) colors.creditContainer else null,
                             iconTint = if (credit) colors.credit else null,
@@ -411,17 +422,9 @@ fun CategoryAnalyticsScreen(nav: NavController, categoryId: String?) {
                             },
                             amountLabel = if (ev.shareMinor == null) "Needs $currency value" else kind,
                             onClick = {
-                                if (ev.shareMinor == null) nav.navigate(SaveEquivalentRoute(ev.impact.event.id)) else nav.openActivity(ev.row)
+                                if (ev.shareMinor == null) nav.navigate(SaveEquivalentRoute(ev.impact.event.id)) else nav.openActivity(row)
                             },
                         )
-                    }
-                    GroupDivider()
-                    LedgerRow(
-                        title = "Net in ${category?.name ?: "Uncategorized"}",
-                        subtitle = if (report.total.isIncomplete) "Known subtotal" else plural(report.events.size, "posting"),
-                        amount = MoneyFormatter.format(report.total.netMinor, currency),
-                        amountLabel = "Total",
-                    )
                 }
             }
         }
@@ -440,8 +443,8 @@ fun MethodAnalyticsScreen(nav: NavController) {
     val filter by container.reporting.filter.collectAsStateWithLifecycle()
     val settings = rememberSettings()
     if (engine == null) { Loading(); return }
-    val total = remember(engine, range, filter) { engine.total(range, filter) }
-    val lines = remember(engine, range, filter) { engine.byMethod(range, filter) }
+    val (total, lines) = rememberReport(engine.sizeOf(range), engine, range, filter) { engine.total(range, filter) to engine.byMethod(range, filter) }
+        ?: run { Loading(); return }
     val groups = remember(lines) {
         lines.groupBy { it.sourceId }.entries
             .map { (sourceId, methods) -> Triple(sourceId, methods, methods.sumOf { it.netMinor }) }

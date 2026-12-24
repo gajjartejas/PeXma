@@ -92,6 +92,7 @@ private fun ConnectForm(nav: NavController, connection: SyncConnection) {
 private fun SyncStatus(nav: NavController, connection: SyncConnection) {
     val container = LocalAppContainer.current
     val running by container.sync.running.collectAsStateWithLifecycle()
+    val progress by container.sync.progress.collectAsStateWithLifecycle()
     val zone = rememberSettings().zone
     val scope = rememberCoroutineScope()
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -111,6 +112,10 @@ private fun SyncStatus(nav: NavController, connection: SyncConnection) {
             DetailRow("Server", syncHost(connection.server))
             GroupDivider()
             DetailRow("Last synced", connection.lastSync?.let { LedgerDates.dateTime(it, zone) } ?: if (running) "Syncing now" else "Not yet")
+            progress?.let {
+                GroupDivider()
+                DetailRow("Syncing now", it)
+            }
         }
         InfoBanner(
             "Syncs when you open the app, a few seconds after you save, and every hour while online. Everything also works offline.", icon = Icons.Outlined.Sync,

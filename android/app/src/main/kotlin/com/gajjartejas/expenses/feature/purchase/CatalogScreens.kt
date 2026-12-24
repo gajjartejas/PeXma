@@ -35,12 +35,14 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.ledger.ItemDraft
 import com.gajjartejas.expenses.navigation.CatalogItemRoute
@@ -70,9 +72,9 @@ fun CatalogItemScreen(nav: NavController, itemId: String) {
         LedgerScaffold("Item", onBack = { nav.popBackStack() }) { item { EmptyState(Icons.Outlined.Inventory2, "Item not found", "It may have been removed.") } }
         return
     }
-    val purchases = remember(snapshot, itemId) {
+    val purchases = rememberReport(snapshot.expenses.size, snapshot, itemId) {
         snapshot.expenses.flatMap { e -> e.lines.filter { it.itemId == itemId }.map { e to it } }.sortedByDescending { it.first.date }
-    }
+    } ?: run { Loading(); return }
     LedgerScaffold(
         title = item.name,
         context = listOfNotNull(item.company, item.category.label).joinToString(" · "),
@@ -119,16 +121,13 @@ fun CatalogItemScreen(nav: NavController, itemId: String) {
         item { SectionHeader("Purchases") }
         if (purchases.isEmpty()) item { InfoBanner("Not bought yet.") }
         else item {
-            RowGroup {
-                purchases.forEachIndexed { i, (expense, line) ->
-                    if (i > 0) GroupDivider()
-                    LedgerRow(
-                        title = expense.title,
-                        subtitle = "${LedgerDates.day(expense.date)} · ${LineMath.formatQuantity(line.quantity)} × ${line.unitPriceMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") } ?: "—"}",
-                        amount = line.lineTotalMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") },
-                        onClick = { nav.navigate(ExpenseDetailsRoute(expense.id)) },
-                    )
-                }
+            LongGroup(purchases) { (expense, line) ->
+                LedgerRow(
+                    title = expense.title,
+                    subtitle = "${LedgerDates.day(expense.date)} · ${LineMath.formatQuantity(line.quantity)} × ${line.unitPriceMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") } ?: "—"}",
+                    amount = line.lineTotalMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") },
+                    onClick = { nav.navigate(ExpenseDetailsRoute(expense.id)) },
+                )
             }
         }
         item {

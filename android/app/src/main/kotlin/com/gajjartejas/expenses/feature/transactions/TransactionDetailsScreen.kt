@@ -27,6 +27,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -98,8 +99,9 @@ fun TransactionDetailsScreen(nav: NavController, transactionId: String) {
     val row = remember(engine, event) { engine.row(event) }
     val impact = remember(engine, event) { engine.impact(event) }
     val expense = remember(engine, event) { snapshot.effectiveExpense(event) }
-    val purchase = remember(engine, event) { snapshot.relatedPurchase(event.id)?.takeIf { it.id != event.id } }
-    val actions = transactionActions(nav, engine, event)
+    val purchase = remember(engine, event) { snapshot.relatedPurchase(event)?.takeIf { it.id != event.id } }
+    val auditCount by produceState<Int?>(null, engine, event.id) { value = container.ledger.audit.countAbout(EntityType.TRANSACTION, event.id) }
+    val actions = transactionActions(nav, engine, event, auditCount)
     val pending = event.status == TransactionStatus.PENDING
 
     LedgerScaffold(
@@ -139,8 +141,8 @@ fun TransactionDetailsScreen(nav: NavController, transactionId: String) {
         if (event.entries.isEmpty()) {
             item(key = "entries-none") { InfoBanner("No account entries yet. A posted event needs its entries.") }
         }
-        event.entries.forEach { entry ->
-            item(key = "entry-${entry.id}") {
+        event.entries.forEachIndexed { i, entry ->
+            item(key = "entry-$i") {
                 val source = snapshot.sourceById[entry.sourceId]
                 RowGroup {
                     DetailRow("Account", source?.displayName ?: "Account", onClick = { nav.navigate(AccountDetailsRoute(entry.sourceId)) })
@@ -299,7 +301,7 @@ private fun TransactionSummary(event: LedgerEvent, zone: java.time.ZoneId) {
 private fun ValuationRows(engine: SpendingEngine, event: LedgerEvent) {
     val currency = engine.context.currency
     val billed = event.entries.filter { it.currency == currency }
-    val valuation = engine.snapshot.valuationsByEvent[event.id].orEmpty().firstOrNull { it.currency == currency }
+    val valuation = event.valuations.firstOrNull { it.currency == currency }
     RowGroup {
         when {
             billed.isNotEmpty() -> {
@@ -340,12 +342,11 @@ private fun effectExplanation(engine: SpendingEngine, event: LedgerEvent): Strin
     }
 }
 
-private fun transactionActions(nav: NavController, engine: SpendingEngine, event: LedgerEvent): List<ScreenAction> {
+private fun transactionActions(nav: NavController, engine: SpendingEngine, event: LedgerEvent, auditCount: Int?): List<ScreenAction> {
     val snapshot = engine.snapshot
     val id = event.id
     val expense = snapshot.effectiveExpense(event)
     val linkCount = snapshot.linksFrom[id].orEmpty().size + snapshot.linksTo[id].orEmpty().size
-    val auditCount = snapshot.audit.count { it.entityType == EntityType.TRANSACTION && it.entityId == id }
     val files = event.attachmentIds.size
     return buildList {
         if (expense != null) add(ScreenAction("Open expense", Icons.AutoMirrored.Outlined.OpenInNew, expense.title) { nav.navigate(ExpenseDetailsRoute(expense.id)) })
@@ -373,7 +374,7 @@ private fun transactionActions(nav: NavController, engine: SpendingEngine, event
         }
         add(ScreenAction("Related transactions", Icons.Outlined.AccountTree, if (linkCount == 0) "No links yet" else "$linkCount link${if (linkCount == 1) "" else "s"}") { nav.navigate(RelatedTransactionsRoute(id)) })
         add(ScreenAction("Attachments", Icons.Outlined.AttachFile, if (files == 0) "None" else "$files file${if (files == 1) "" else "s"}") { nav.navigate(AttachmentsRoute("TRANSACTION", id)) })
-        add(ScreenAction("Audit history", Icons.Outlined.History, "$auditCount change${if (auditCount == 1) "" else "s"} recorded") { nav.navigate(AuditHistoryRoute(EntityType.TRANSACTION, id)) })
+        add(ScreenAction("Audit history", Icons.Outlined.History, if (auditCount == null) "Recorded changes" else "$auditCount change${if (auditCount == 1) "" else "s"} recorded") { nav.navigate(AuditHistoryRoute(EntityType.TRANSACTION, id)) })
     }
 }
 

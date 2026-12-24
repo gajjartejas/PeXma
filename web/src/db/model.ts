@@ -365,25 +365,30 @@ export interface ChangeRow {
   origin: string | null;
 }
 
-/** Rows with their parts attached. */
-export interface Tx extends TxRow {
-  entries: EntryRow[];
-  labels: string[];
-  allocations: AllocationRow[];
-  valuations: ValuationRow[];
-  conversion: ConversionRow | null;
-  attachmentIds: string[];
+/** Records with their parts attached, as reports keep them in memory: only the columns that something shows. */
+export type Entry = Pick<EntryRow, 'payment_source_id' | 'direction' | 'amount_minor' | 'currency' | 'payment_method_id'>;
+export type Allocation = Pick<AllocationRow, 'category_id' | 'currency' | 'amount_minor'>;
+export type Valuation = Omit<ValuationRow, 'transaction_id'>;
+export type Link = Omit<LinkRow, keyof Timestamps>;
+export type ExpenseLine = Omit<ExpenseItemRow, 'expense_id'>;
+export interface Tx extends Omit<TxRow, 'updated_at'> {
+  readonly entries: readonly Entry[];
+  readonly labels: readonly string[];
+  readonly allocations: readonly Allocation[];
+  readonly valuations: readonly Valuation[];
+  readonly conversion: ConversionRow | null;
+  readonly attachmentIds: readonly string[];
 }
-export interface Expense extends ExpenseRow {
-  categoryIds: string[];
-  lines: ExpenseItemRow[];
-  attachmentIds: string[];
+export interface Expense extends Omit<ExpenseRow, keyof Timestamps> {
+  readonly categoryIds: readonly string[];
+  readonly lines: readonly ExpenseLine[];
+  readonly attachmentIds: readonly string[];
 }
 export interface Item extends ItemRow {
-  categoryIds: string[];
-  attachmentIds: string[];
+  readonly categoryIds: readonly string[];
+  readonly attachmentIds: readonly string[];
 }
 export interface Source extends SourceRow {
-  balance: number;
-  attachmentIds: string[];
+  readonly balance: number;
+  readonly attachmentIds: readonly string[];
 }

@@ -1,7 +1,7 @@
 import type { Router } from 'express';
 import * as M from '../db/model.js';
 import { newId } from '../ledger/core.js';
-import { formatMoney, formatQuantity, lineTotal } from '../money.js';
+import { compare, formatMoney, formatQuantity, lineTotal } from '../money.js';
 import type { Engine } from '../reporting/engine.js';
 import { formatDay } from '../time.js';
 import { type Html, html } from '../views/html.js';
@@ -10,9 +10,9 @@ import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { Fields } from '../web/fields.js';
 import { param, query, type Web } from '../web/http.js';
-import { VIEWABLE, withFiles } from '../web/uploads.js';
+import { listImage, withFiles, withImage } from '../web/uploads.js';
 import { attachmentsSection } from './attachments.js';
-import { byName, categoryOptions, formError, plural, record } from './common.js';
+import { byName, categoryOptions, formError, part, plural, record } from './common.js';
 import { itemFields, itemValues, readItem } from './items.js';
 
 /** Accepts a web address with or without https:// in front, and nothing that is not one. */
@@ -142,19 +142,19 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What be
 
   const logo = (engine: Engine, row: M.PlatformRow): string | null => {
     const file = engine.data.attachment.get(row.logo_attachment_id ?? '');
-    return file && VIEWABLE.has(file.mime_type) && context.files.has(file.id) ? `/attachments/${file.id}/file` : null;
+    return file && context.files.has(file.id) ? listImage(file) : null;
   };
 
   web.get(router, '/merchants', (view, req) => {
     const { engine } = view;
     const q = query(req, 'q').toLowerCase();
-    const purchases = Map.groupBy(
-      engine.data.expenses.filter((row) => row.platform_id !== null && engine.data.eventsByExpense.has(row.id)),
-      (row) => row.platform_id,
-    );
+    const purchases = new Map<string, number>();
+    for (const row of engine.data.expenses)
+      if (row.platform_id !== null && engine.data.eventsByExpense.has(row.id))
+        purchases.set(row.platform_id, (purchases.get(row.platform_id) ?? 0) + 1);
     const line = (row: M.PlatformRow): Html => {
       const image = logo(engine, row);
-      const count = purchases.get(row.id)?.length ?? 0;
+      const count = purchases.get(row.id) ?? 0;
       return ui.row({
         title: row.name,
         sub: [
@@ -163,20 +163,21 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What be
         ]
           .filter(Boolean)
           .join(' · '),
-        ...(image ? { image } : { icon: 'store' as const }),
+        ...withImage(image, 'store'),
         href: `/merchants/${row.id}/edit`,
       });
     };
     const rows = byName(engine.data.platforms.filter((row) => row.name.toLowerCase().includes(q)));
     const active = rows.filter((row) => row.archived_at === null);
     const archived = rows.filter((row) => row.archived_at !== null);
+    const { shown, more } = part(req, active);
     return page(view, {
       title: 'Merchants',
       context: `${plural(active.length, 'merchant')} · sellers, platforms and service providers`,
       back: '/more',
       fab: ['/merchants/new', 'Add merchant'],
       body: html`<form action="/merchants" role="search">${ui.field(Fields.from({ q: query(req, 'q') }), 'q', 'Search merchants', { type: 'search' })}</form>
-${active.length > 0 ? ui.group(...active.map(line)) : ui.empty('store', q === '' ? 'No merchants yet' : 'No matching merchant', q === '' ? 'Add the shops, websites and services you buy from.' : 'Check the spelling, or add it as a new merchant.')}
+${active.length > 0 ? html`${ui.group(...shown.map(line))}${more}` : ui.empty('store', q === '' ? 'No merchants yet' : 'No matching merchant', q === '' ? 'Add the shops, websites and services you buy from.' : 'Check the spelling, or add it as a new merchant.')}
 ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
     });
   });
@@ -228,17 +229,13 @@ ${ui.section('Logo (optional)')}${image && html`<img class="logo" src="${image}"
     const { data } = view.engine;
     const q = query(req, 'q').toLowerCase();
     const line = (row: M.Item): Html => {
-      const photo = row.attachmentIds
-        .map((id) => data.attachment.get(id))
-        .find((file) => file && VIEWABLE.has(file.mime_type) && file.type === 'IMAGE');
+      const photo = row.attachmentIds.flatMap((id) => data.attachment.get(id) ?? []).find((file) => listImage(file) !== null);
       return ui.row({
         title: row.name,
         sub: [row.company, M.ITEM_TYPE[row.category], row.categoryIds[0] && data.categoryName(row.categoryIds[0])]
           .filter(Boolean)
           .join(' · '),
-        ...(photo
-          ? { image: `/attachments/${photo.id}/file` }
-          : { icon: categoryIcon(data.category.get(row.categoryIds[0] ?? '')?.icon) }),
+        ...withImage(photo ? listImage(photo) : null, categoryIcon(data.category.get(row.categoryIds[0] ?? '')?.icon)),
         href: `/items/${row.id}`,
       });
     };
@@ -251,13 +248,14 @@ ${ui.section('Logo (optional)')}${image && html`<img class="logo" src="${image}"
     );
     const active = rows.filter((row) => row.archived_at === null);
     const archived = rows.filter((row) => row.archived_at !== null);
+    const { shown, more } = part(req, active);
     return page(view, {
       title: 'Item catalog',
       context: `${plural(active.length, 'item')} you have bought or saved`,
       back: '/more',
       fab: ['/items/new', 'Add item'],
       body: html`<form action="/items" role="search">${ui.field(Fields.from({ q: query(req, 'q') }), 'q', 'Search items', { type: 'search' })}</form>
-${active.length > 0 ? ui.group(...active.map(line)) : ui.empty('box', q === '' ? 'No items yet' : 'No matching item', q === '' ? 'Items you add to an expense are kept here for next time.' : 'Try another word.')}
+${active.length > 0 ? html`${ui.group(...shown.map(line))}${more}` : ui.empty('box', q === '' ? 'No items yet' : 'No matching item', q === '' ? 'Items you add to an expense are kept here for next time.' : 'Try another word.')}
 ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
     });
   });
@@ -294,7 +292,9 @@ ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
       `${formatQuantity(value ?? 0)} ${unit ? M.UNIT_SYMBOL[unit] : ''}`;
     const purchases = data.expenses
       .filter((expense) => expense.lines.some((line) => line.item_id === row.id))
-      .sort((a, b) => (a.date < b.date ? 1 : -1));
+      .toArray()
+      .sort((a, b) => compare(b.date, a.date));
+    const { shown, more } = part(req, purchases);
     return page(view, {
       title: row.name,
       context: [row.company, M.ITEM_TYPE[row.category]].filter(Boolean).join(' · '),
@@ -315,8 +315,8 @@ ${ui.details(
 ${ui.section('Purchases', plural(purchases.length, 'purchase'))}${
   purchases.length === 0
     ? ui.banner('Not bought yet.')
-    : ui.group(
-        ...purchases.flatMap((expense) =>
+    : html`${ui.group(
+        ...shown.flatMap((expense) =>
           expense.lines
             .filter((line) => line.item_id === row.id)
             .map((line) => {
@@ -330,7 +330,7 @@ ${ui.section('Purchases', plural(purchases.length, 'purchase'))}${
               });
             }),
         ),
-      )
+      )}${more}`
 }
 ${attachmentsSection(view, 'ITEM', row.id)}${archiveButton(view, 'items', row, 'item')}`,
     });

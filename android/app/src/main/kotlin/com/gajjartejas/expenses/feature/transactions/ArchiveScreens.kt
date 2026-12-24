@@ -30,6 +30,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
@@ -37,6 +38,7 @@ import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.navigation.ExpenseDetailsRoute
 
@@ -136,7 +138,6 @@ fun ArchivedExpensesScreen(nav: NavController) {
     val snapshot = engine.snapshot
     val zone = engine.context.zone
     val archived = remember(engine) { snapshot.expenses.filter { it.isArchived }.sortedByDescending { it.archivedAt } }
-    val summaries = remember(engine) { archived.associate { it.id to engine.expenseSummary(it.id) } }
 
     LedgerScaffold(
         title = "Archived expenses",
@@ -157,10 +158,8 @@ fun ArchivedExpensesScreen(nav: NavController) {
                 InfoBanner("Archived expenses are hidden from Expenses, Activity and search. Their posted amounts still count in balances, budgets and reports.")
             }
             item(key = "list") {
-                RowGroup(Modifier.padding(top = 8.dp)) {
-                    archived.forEachIndexed { i, expense ->
-                        if (i > 0) GroupDivider()
-                        val summary = summaries[expense.id]
+                LongGroup(archived, Modifier.padding(top = 8.dp)) { expense ->
+                        val summary = remember(engine, expense) { engine.expenseSummary(expense.id) }
                         val merchant = expense.platformId?.let { snapshot.platformById[it]?.name }
                         val archivedOn = expense.archivedAt?.let { "Archived ${LedgerDates.day(LedgerDates.localDate(it, zone))}" }
                         LedgerRow(
@@ -172,7 +171,6 @@ fun ArchivedExpensesScreen(nav: NavController) {
                             onClick = { nav.navigate(ExpenseDetailsRoute(expense.id)) },
                             trailing = { TextButton(onClick = { restoreId = expense.id }) { Text("Restore") } },
                         )
-                    }
                 }
             }
         }

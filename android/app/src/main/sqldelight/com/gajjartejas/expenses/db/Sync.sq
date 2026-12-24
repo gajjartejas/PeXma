@@ -22,11 +22,9 @@ INSERT OR REPLACE INTO sync_state(key, value) VALUES (?, ?);
 unsentChanges:
 SELECT * FROM sync_change WHERE seq > ? AND origin IS NULL ORDER BY seq;
 
-forgetChange:
-DELETE FROM sync_change WHERE kind = ? AND record_id = ?;
-
-recordChange:
-INSERT INTO sync_change(kind, record_id, changed_at, deleted, origin) VALUES (?, ?, ?, ?, ?);
+-- Replaces a record's row with a new one, so that its change comes last in the journal.
+noteChange:
+INSERT OR REPLACE INTO sync_change(kind, record_id, changed_at, deleted, origin) VALUES (?, ?, ?, ?, ?);
 
 forgetOrigins:
 UPDATE sync_change SET origin = NULL;
@@ -40,6 +38,12 @@ SELECT id FROM balance_snapshot WHERE id <> :id AND payment_source_id = :source 
 
 attachmentFiles:
 SELECT id, local_path, checksum, thumbnail_path FROM attachment;
+
+largeFiles:
+SELECT local_path FROM attachment WHERE size_bytes > ?;
+
+attachmentFile:
+SELECT local_path, thumbnail_path FROM attachment WHERE id = ?;
 
 linksOf:
 SELECT id FROM transaction_relationship WHERE source_transaction_id = :transaction OR target_transaction_id = :transaction;

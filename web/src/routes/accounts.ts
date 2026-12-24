@@ -1,4 +1,4 @@
-import type { Router } from 'express';
+import type { Request, Router } from 'express';
 import * as M from '../db/model.js';
 import { newId } from '../ledger/core.js';
 import { formatMoney, toInput } from '../money.js';
@@ -17,6 +17,7 @@ import {
   dayOf,
   formError,
   methodOptions,
+  part,
   plural,
   postingFields,
   postingValues,
@@ -69,12 +70,10 @@ function totals(sources: readonly M.Source[], reporting: string): Html {
   );
 }
 
-function entries(view: View, source: M.Source): Html {
+function entries(view: View, req: Request, source: M.Source): Html {
   const { engine } = view;
-  const events = engine.data.events
-    .filter((event) => event.entries.some((entry) => entry.payment_source_id === source.id))
-    .sort((a, b) => ((a.posted_date ?? a.transaction_date) < (b.posted_date ?? b.transaction_date) ? 1 : -1));
-  const shown = events.slice(0, 100);
+  const events = engine.data.events.filter((event) => event.entries.some((entry) => entry.payment_source_id === source.id));
+  const { shown, more } = part(req, events);
   return html`${ui.section('Entries', plural(events.length, 'entry', 'entries'))}${
     events.length === 0
       ? ui.empty('receipt', 'No entries yet', 'Purchases, credits, transfers and other transactions on this account appear here.')
@@ -105,7 +104,7 @@ function entries(view: View, source: M.Source): Html {
               }),
           ),
         )
-  }${events.length > shown.length && ui.banner(`Showing the latest ${shown.length}. Use search to find older ones.`)}`;
+  }${more}`;
 }
 
 function accountForm(v: Fields, existing: M.Source | null, locked: boolean): Html {
@@ -128,7 +127,7 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 2 })}
 ${ui.actions(ui.submit(existing ? 'Save changes' : 'Save source'))}`;
 }
 
-function accountDetails(view: View, source: M.Source): Html {
+function accountDetails(view: View, req: Request, source: M.Source): Html {
   const { engine } = view;
   const card = source.type === 'CREDIT_CARD';
   const pending = engine.data.events
@@ -176,7 +175,7 @@ ${ui.section('Details')}${ui.details(
   ['Status', M.SOURCE_STATUS[source.status] + (source.archived_at ? ' · Archived' : '')],
   source.description !== null && ['Description', source.description],
 )}
-${entries(view, source)}${attachmentsSection(view, 'SOURCE', id)}
+${entries(view, req, source)}${attachmentsSection(view, 'SOURCE', id)}
 ${
   source.archived_at === null
     ? postButton(view, `/accounts/${id}/archive`, 'Archive source', {
@@ -262,7 +261,7 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
         .join(' · '),
       back: '/accounts',
       tools: tool(`/accounts/${row.id}/edit`, 'Edit source', 'edit'),
-      body: accountDetails(view, row),
+      body: accountDetails(view, req, row),
     });
   });
 

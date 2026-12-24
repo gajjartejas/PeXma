@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -42,6 +43,7 @@ import com.gajjartejas.expenses.core.ui.components.VALUE_FIELD_TAG
 import com.gajjartejas.expenses.core.ui.theme.ExpensesTheme
 import com.gajjartejas.expenses.core.ui.theme.ThemeMode
 import com.gajjartejas.expenses.data.ExampleLedger
+import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.navigation.*
 import com.gajjartejas.expenses.reporting.ActivityFilter
 import java.io.File
@@ -52,6 +54,8 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
+
+val LedgerSnapshot.balances: Map<String, Long> get() = sources.associate { it.id to balanceOf(it.id) }
 
 /** Runs the real navigation graph against the real on-device SQLite ledger, seeded with the reference data. */
 abstract class LedgerUiTest {
@@ -177,11 +181,15 @@ abstract class LedgerUiTest {
         throw AssertionError("Never found a steady place to tap: ${matcher.description}")
     }
 
-    /** Opens a dropdown by its label and chooses an option containing [option]. */
+    /** Opens a dropdown by its label and chooses an option containing [option]. With many options it is a list to search. */
     protected fun pick(label: String, option: String, index: Int = 0) {
         tap(hasText(label) and hasClickAction() and isField, index)
-        val item = hasText(option, substring = true) and hasClickAction() and !isField and hasAnyAncestor(isPopup())
-        rule.waitUntil(8_000) { rule.onAllNodes(item).fetchSemanticsNodes().isNotEmpty() }
+        val item = hasText(option, substring = true) and hasClickAction() and !isField and (hasAnyAncestor(isPopup()) or hasAnyAncestor(isDialog()))
+        val search = hasText("Search") and hasSetTextAction()
+        fun shown(matcher: SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+        rule.waitUntil(8_000) { shown(item) || shown(search) }
+        if (shown(search)) rule.onAllNodes(search).onFirst().performTextReplacement(option)
+        rule.waitUntil(8_000) { shown(item) }
         rule.onAllNodes(item).onFirst().performScrollTo()
         tap(item)
     }

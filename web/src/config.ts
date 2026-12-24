@@ -10,7 +10,7 @@ const schema = z.object({
   /** The public address, e.g. https://expenses.example.com. Requests from any other site are refused. */
   PUBLIC_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   DEFAULT_TIME_ZONE: z.string().refine(isZone, 'Unknown time zone').default('Asia/Kolkata'),
-  MAX_UPLOAD_MB: z.coerce.number().positive().max(200).default(25),
+  MAX_UPLOAD_MB: z.coerce.number().positive().max(2000).default(100),
   BACKUPS_KEPT: z.coerce.number().int().min(1).max(365).default(14),
 });
 

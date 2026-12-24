@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import app.cash.sqldelight.db.SqlDriver
 import com.gajjartejas.expenses.core.time.Clock
 import com.gajjartejas.expenses.core.time.DateRange
 import com.gajjartejas.expenses.core.time.LedgerDates
@@ -23,7 +24,6 @@ import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,7 +36,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -113,13 +113,14 @@ class ReportingState(clock: Clock, zone: () -> ZoneId) {
  * Owns the database and publishes a fresh [LedgerSnapshot] after every successful write.
  * All writes go through [write], so screens never see a half-applied change.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class LedgerRepository(
     db: LedgerDb,
+    driver: SqlDriver,
     val writer: LedgerWriter,
     private val scope: CoroutineScope,
 ) {
-    private val loader = LedgerSnapshotLoader(db)
+    private val loader = LedgerSnapshotLoader(db, driver, workers = 4)
+    val audit = AuditLog(driver)
     private val version = MutableStateFlow(0L)
     private val _saved = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
@@ -127,7 +128,7 @@ class LedgerRepository(
     val saved: SharedFlow<Unit> = _saved.asSharedFlow()
 
     val snapshot: StateFlow<LedgerSnapshot?> = version
-        .mapLatest { withContext(Dispatchers.IO) { loader.load() } }
+        .runningFold(null as LedgerSnapshot?) { last, _ -> withContext(Dispatchers.IO) { if (last == null) loader.load() else loader.update(last) } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
     init {

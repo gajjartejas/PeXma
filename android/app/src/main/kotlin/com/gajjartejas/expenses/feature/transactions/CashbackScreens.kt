@@ -39,6 +39,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PairedFields
 import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
@@ -48,6 +49,7 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -96,7 +98,7 @@ private fun LinkFromCashback(nav: NavController, engine: SpendingEngine, cashbac
     if (cashback == null) { MissingRecord(nav, "Link cashback", "This cashback credit no longer exists."); return }
     val zone = engine.context.zone
     val current = snapshot.linkedPurchaseOf(cashback)
-    val purchases = remember(engine, query) { snapshot.searchPurchases(query) }
+    val purchases = rememberReport(snapshot.events.size, engine, query) { snapshot.searchPurchases(query) } ?: run { Loading(); return }
 
     LedgerScaffold(
         title = "Link cashback",
@@ -168,10 +170,7 @@ private fun LinkFromPurchase(nav: NavController, engine: SpendingEngine, purchas
     val purchase = snapshot.eventById[purchaseId]?.takeIf { it.type == TransactionType.PURCHASE }
     if (purchase == null) { MissingRecord(nav, "Link cashback", "This purchase no longer exists."); return }
     val zone = engine.context.zone
-    val credits = remember(engine) {
-        snapshot.events.filter { it.type == TransactionType.CASHBACK && it.isPosted && snapshot.linkedPurchaseOf(it) == null }
-            .sortedWith(compareByDescending<LedgerEvent> { it.effectiveInstant }.thenBy { it.id })
-    }
+    val credits = remember(engine) { snapshot.events.filter { it.type == TransactionType.CASHBACK && it.isPosted && snapshot.linkedPurchaseOf(it) == null } }
 
     LedgerScaffold(
         title = "Link cashback",
@@ -206,12 +205,7 @@ private fun LinkFromPurchase(nav: NavController, engine: SpendingEngine, purchas
             }
         } else {
             item(key = "list") {
-                RowGroup {
-                    credits.forEachIndexed { i, c ->
-                        if (i > 0) GroupDivider()
-                        SelectableEventRow(engine, c, zone, selected = c.id == selectedId, onSelect = { selectedId = c.id })
-                    }
-                }
+                LongGroup(credits) { c -> SelectableEventRow(engine, c, zone, selected = c.id == selectedId, onSelect = { selectedId = c.id }) }
             }
         }
     }
@@ -245,7 +239,7 @@ fun RecordCashbackScreen(nav: NavController, purchaseId: String?) {
     val sourceId = sourceChoice?.takeIf { id -> sources.any { it.value == id } } ?: purchaseSource ?: sources.firstOrNull()?.value
     val currency = sourceId?.let { snapshot.sourceById[it]?.currency } ?: engine.context.currency
     val (amount, amountError) = parseAmount(amountText, currency)
-    val candidates = remember(engine, query) { snapshot.searchPurchases(query, limit = 6) }
+    val candidates = rememberReport(snapshot.events.size, engine, query) { snapshot.searchPurchases(query, limit = 6) }.orEmpty()
 
     FormScaffold(
         title = "Record cashback",

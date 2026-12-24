@@ -61,7 +61,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -255,6 +258,30 @@ fun RowGroup(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 
 @Composable
 fun GroupDivider() = HorizontalDivider(Modifier.padding(start = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+/** Records in one group, a part at a time, so a list of thousands is never drawn at once. [footer] follows the last one shown. */
+@Composable
+fun <T> LongGroup(records: List<T>, modifier: Modifier = Modifier, footer: (@Composable () -> Unit)? = null, row: @Composable (T) -> Unit) {
+    var shown by rememberSaveable { mutableIntStateOf(ROWS_AT_ONCE) }
+    RowGroup(modifier) {
+        for (i in 0 until minOf(shown, records.size)) {
+            if (i > 0) GroupDivider()
+            row(records[i])
+        }
+        if (records.size > shown) {
+            GroupDivider()
+            TextButton(onClick = { shown += ROWS_AT_ONCE }, modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text("Show more · $shown of ${records.size}")
+            }
+        }
+        if (footer != null) {
+            GroupDivider()
+            footer()
+        }
+    }
+}
+
+private const val ROWS_AT_ONCE = 50
 
 /** A label–value line for record details. */
 @Composable

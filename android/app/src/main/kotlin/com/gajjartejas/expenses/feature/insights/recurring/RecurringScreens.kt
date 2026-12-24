@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.navigation.NavController
+import com.gajjartejas.expenses.core.model.Expense
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseStatus
 import com.gajjartejas.expenses.core.model.RecurringExpense
@@ -79,6 +80,7 @@ import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -229,7 +231,7 @@ fun RecurringDetailsScreen(nav: NavController, recurringId: String) {
     val expense = snapshot.expenseById[schedule.expenseId]
     val title = templateTitle(snapshot, schedule)
     val colors = LedgerTheme.colors
-    val payments = remember(engine, schedule) { engine.paymentsFor(schedule) }
+    val payments = rememberReport(engine.snapshot.events.size, engine, schedule) { engine.paymentsFor(schedule) } ?: run { Loading(); return }
     val canRecord = schedule.status !in ENDED
 
     LedgerScaffold(
@@ -374,10 +376,6 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
         return
     }
 
-    val expenses = remember(snapshot) {
-        snapshot.expenses.filter { !it.isArchived || it.id == existing?.expenseId }
-            .sortedWith(compareBy<com.gajjartejas.expenses.core.model.Expense> { if (it.status == ExpenseStatus.PLANNED) 0 else 1 }.thenByDescending { it.date })
-    }
     var expenseChoice by rememberSaveable { mutableStateOf(existing?.expenseId ?: NEW_TEMPLATE) }
     var templateTitle by rememberSaveable { mutableStateOf("") }
     var merchantId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -415,11 +413,13 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
     val nextError = if (nextDue.isBefore(startDate)) "Must be on or after the start date" else null
     val valid = amountError == null && intervalError == null && titleError == null && endError == null && nextError == null
 
-    val expenseOptions = remember(expenses) {
-        listOf(Option(NEW_TEMPLATE, "New template")) + expenses.map { e ->
-            Option(e.id, if (e.status == ExpenseStatus.PLANNED) "${e.title} · planned" else "${e.title} · ${LedgerDates.day(e.date)}")
-        }
-    }
+    fun templateOption(e: Expense) = Option(e.id, if (e.status == ExpenseStatus.PLANNED) "${e.title} · planned" else "${e.title} · ${LedgerDates.day(e.date)}")
+    val newOption = Option(NEW_TEMPLATE, "New template")
+    // The current choice is there at once; in a large ledger the others follow.
+    val expenseOptions = rememberReport(snapshot.expenses.size, snapshot) {
+        listOf(newOption) + snapshot.expenses.filter { !it.isArchived || it.id == existing?.expenseId }
+            .sortedWith(compareBy<Expense> { if (it.status == ExpenseStatus.PLANNED) 0 else 1 }.thenByDescending { it.date }).map(::templateOption)
+    } ?: (listOf(newOption) + listOfNotNull(snapshot.expenseById[expenseChoice]?.let(::templateOption)))
     val sourceOptions = remember(snapshot) {
         listOf(Option<String?>(null, "Not set")) + snapshot.sources.filter { it.isUsable || it.id == existing?.sourceId }
             .map { Option<String?>(it.id, it.displayName) }

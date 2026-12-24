@@ -30,7 +30,7 @@ class AppContainer(context: Context) {
     private val driver = LedgerDatabaseOpener.driver(appContext)
     private val db = LedgerDb(driver)
     private val writer = LedgerWriter(db, clock, ids) { settings.settings.value.reportingCurrency }
-    val ledger = LedgerRepository(db, writer, scope)
+    val ledger = LedgerRepository(db, driver, writer, scope)
     val engine = engineFlow(ledger, scope)
     val reporting = ReportingState(clock) { settings.settings.value.zone }
     val files = AttachmentStore(appContext, ids)

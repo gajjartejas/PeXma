@@ -97,9 +97,8 @@ export function purchaseRoutes(web: Web, router: Router): void {
     initial: ({ engine, recurring }, req) => {
       const { data } = engine;
       const template = recurring && data.expense.get(recurring.expense_id);
-      const last = data.events
-        .filter((event) => event.type === 'PURCHASE')
-        .sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+      let last: M.Tx | undefined;
+      for (const event of data.events) if (event.type === 'PURCHASE' && event.created_at > (last?.created_at ?? '')) last = event;
       const usual = last?.entries[0]?.payment_source_id;
       const accounts = accountOptions(engine).map(([id]) => id);
       const wanted =

@@ -37,6 +37,7 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
@@ -45,6 +46,7 @@ import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -86,11 +88,11 @@ fun SnapshotsScreen(nav: NavController, sourceId: String) {
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
     val source = snapshot.sourceById[sourceId] ?: run { MissingSource(nav, "Balance snapshots"); return }
-    val checks = remember(snapshot, source) {
+    val checks = rememberReport(snapshot.events.size, snapshot, source) {
         snapshot.snapshots.filter { it.sourceId == source.id }
             .sortedWith(compareByDescending<BalanceSnapshot> { it.snapshotDate }.thenBy { it.id })
             .map { SnapshotCheck(it, snapshot.postedBalanceAsOf(source, it.snapshotDate)) }
-    }
+    } ?: run { Loading(); return }
     val colors = LedgerTheme.colors
 
     LedgerScaffold(
@@ -127,12 +129,7 @@ fun SnapshotsScreen(nav: NavController, sourceId: String) {
         } else {
             item(key = "list-h") { SectionHeader("Snapshots") }
             item(key = "list") {
-                RowGroup {
-                    checks.forEachIndexed { i, check ->
-                        if (i > 0) GroupDivider()
-                        SnapshotRow(source, check, settings.zone)
-                    }
-                }
+                LongGroup(checks) { check -> SnapshotRow(source, check, settings.zone) }
             }
         }
     }
@@ -217,11 +214,11 @@ private fun RecordSnapshotForm(nav: NavController, snapshot: LedgerSnapshot, sou
         LedgerTextField(note, { note = it }, "Note (optional)", supporting = "For example, October statement", singleLine = false, minLines = 2)
 
         val minor = parsed.okMinor
-        val ledgerThen = remember(snapshot, source, date) { snapshot.postedBalanceAsOf(source, instant()) }
+        val ledgerThen = rememberReport(snapshot.events.size, snapshot, source, date) { snapshot.postedBalanceAsOf(source, instant()) }
         SectionHeader("Compared with the ledger")
         RowGroup {
-            DetailRow("Posted ${source.balanceLabel.lowercase()} on ${LedgerDates.day(date)}", money(ledgerThen, source.currency))
-            if (minor != null) {
+            DetailRow("Posted ${source.balanceLabel.lowercase()} on ${LedgerDates.day(date)}", ledgerThen?.let { money(it, source.currency) } ?: "…")
+            if (minor != null && ledgerThen != null) {
                 GroupDivider()
                 val diff = minor - ledgerThen
                 DetailRow("Result", differenceText(diff, source.currency))

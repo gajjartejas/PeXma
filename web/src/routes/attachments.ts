@@ -7,7 +7,7 @@ import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { FieldError, Fields } from '../web/fields.js';
 import { notFound, param, type Web } from '../web/http.js';
-import { VIEWABLE, withFiles } from '../web/uploads.js';
+import { listImage, VIEWABLE, withFiles, withImage } from '../web/uploads.js';
 import { dayOf, formError, plural, record } from './common.js';
 import { filesField } from './purchase.js';
 
@@ -33,8 +33,10 @@ function ownerTitle(engine: Engine, kind: OwnerKind, id: string): string | undef
 
 const ownersOf = (engine: Engine, attachmentId: string): { kind: OwnerKind; id: string }[] => {
   const { data } = engine;
-  const find = (kind: OwnerKind, rows: readonly { id: string; attachmentIds: readonly string[] }[]) =>
-    rows.filter((row) => row.attachmentIds.includes(attachmentId)).map(({ id }) => ({ kind, id }));
+  const find = (kind: OwnerKind, rows: Iterable<{ id: string; attachmentIds: readonly string[] }>) =>
+    Iterator.from(rows)
+      .filter((row) => row.attachmentIds.includes(attachmentId))
+      .map(({ id }) => ({ kind, id }));
   return [
     ...find('EXPENSE', data.expenses),
     ...find('ITEM', data.items),
@@ -55,9 +57,7 @@ export function attachmentsSection(view: View, kind: OwnerKind, id: string): Htm
             ui.row({
               title: file.file_name,
               sub: `${M.ATTACHMENT_TYPE[file.type]} · ${formatSize(file.size_bytes)}`,
-              ...(file.type === 'IMAGE' && VIEWABLE.has(file.mime_type)
-                ? { image: `/attachments/${file.id}/file` }
-                : { icon: 'file' as const }),
+              ...withImage(listImage(file), 'file'),
               href: `/attachments/${file.id}`,
             }),
           ),
@@ -82,7 +82,11 @@ export function attachmentRoutes(web: Web, router: Router): void {
       tools: here && tool(`${url}?download=1`, 'Download', 'download'),
       body: html`${
         !here
-          ? ui.banner('This file is still on the phone. It arrives with the phone’s next sync.')
+          ? ui.banner(
+              file.size_bytes > context.config.maxUploadBytes
+                ? `This file stays on the phone, because it is larger than the ${formatSize(context.config.maxUploadBytes)} this server accepts.`
+                : 'This file is still on the phone. It arrives with the phone’s next sync.',
+            )
           : !VIEWABLE.has(file.mime_type)
             ? ui.empty(
                 'file',

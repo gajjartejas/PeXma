@@ -16,7 +16,7 @@ import { sha256 } from './files.js';
 import { BadChange, type Change, isKind, type Kind, Replica } from './replica.js';
 
 export const PROTOCOL = 1;
-const PAGE = 400;
+const PAGE = 1_000;
 const FILES_ASKED = 200;
 
 const value = z.union([z.string(), z.number(), z.null()]);
@@ -44,6 +44,8 @@ export interface Status {
   readonly clock: string;
   /** The server has fewer changes than the device has read: it was restored from a backup. The device sends everything. */
   readonly reset: boolean;
+  /** Larger files are not accepted, so the device keeps them to itself. */
+  readonly maxFileBytes: number;
 }
 /** The server's versions of the records it did not take from the device, because its own are newer. */
 export interface PushResult {
@@ -54,6 +56,8 @@ export interface PullResult {
   readonly cursor: number;
   /** True while there are more changes to fetch with the new cursor. */
   readonly more: boolean;
+  /** The latest change here. A device that asks kind by kind is up to date to this point once it has asked for them all. */
+  readonly latest: number;
   /** Attachments whose file the server does not have. */
   readonly wantedFiles: readonly string[];
 }
@@ -106,7 +110,12 @@ export function syncRoutes(context: Context, limit: ReturnType<typeof loginLimit
   };
 
   router.get('/status', requireDevice, (req, res) => {
-    const body: Status = { protocol: PROTOCOL, clock: now(), reset: cursorOf(req) > replica.latest() };
+    const body: Status = {
+      protocol: PROTOCOL,
+      clock: now(),
+      reset: cursorOf(req) > replica.latest(),
+      maxFileBytes: context.config.maxUploadBytes,
+    };
     res.json(body);
   });
 
@@ -123,7 +132,8 @@ export function syncRoutes(context: Context, limit: ReturnType<typeof loginLimit
           const changedAt = change.changedAt > clock ? clock : change.changedAt;
           if (replica.apply({ ...change, changedAt }, device.id)) continue;
           const current = replica.journal(change.kind, change.id);
-          if (current) refused.push(replica.read(current));
+          const here = current && replica.read(current);
+          if (here && !(here.changedAt === changedAt && replica.holds(change, here))) refused.push(here);
         }
       });
     } catch (error) {
@@ -139,14 +149,22 @@ export function syncRoutes(context: Context, limit: ReturnType<typeof loginLimit
   router.get('/changes', requireDevice, (req, res) => {
     const cursor = cursorOf(req);
     const device = deviceOf(req);
-    const page = replica.since(cursor, device.id, PAGE + 1);
-    const send = page.slice(0, PAGE);
+    const latest = replica.latest();
+    const size = Math.min(PAGE, Math.max(1, Math.trunc(Number(req.query['limit'])) || PAGE));
+    const kind = req.query['kind'];
+    if (kind !== undefined && !(typeof kind === 'string' && isKind(kind))) throw new HttpError(400, 'Unknown kind of record');
+    const page =
+      kind === undefined
+        ? replica.since(cursor, device.id, size + 1)
+        : replica.sinceOfKind(kind, req.query['deleted'] === '1', cursor, device.id, size + 1);
+    const send = page.slice(0, size);
     auth.synced(device.id);
     const body: PullResult = {
       changes: send.map((row) => replica.read(row)),
       cursor: send.at(-1)?.seq ?? cursor,
-      more: page.length > PAGE,
-      wantedFiles: context.missingFiles(FILES_ASKED),
+      more: page.length > size,
+      latest,
+      wantedFiles: kind === undefined && page.length <= size ? context.missingFiles(FILES_ASKED) : [],
     };
     res.json(body);
   });

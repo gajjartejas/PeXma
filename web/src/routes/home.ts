@@ -16,7 +16,7 @@ import { page, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { FieldError, Fields } from '../web/fields.js';
 import { localPath, query, type Web } from '../web/http.js';
-import { accountOptions, activityList, byName, categoryOptions, netSpending, plural, rangeFields } from './common.js';
+import { accountOptions, activityList, byName, categoryOptions, netSpending, part, plural, rangeFields } from './common.js';
 
 const advanced = (filter: Filter): number => filter.categories.size + filter.accounts.size + filter.methods.size;
 
@@ -83,26 +83,33 @@ export function homeRoutes(web: Web, router: Router): void {
 ${dueSoon(view)}${ui.section('Recent activity', ui.link('/expenses', 'See all'))}
 ${
   activity.length > 0
-    ? activityList(activity.slice(0, 8), true)
+    ? activityList(
+        activity.slice(0, 8).map((event) => view.engine.row(event)),
+        true,
+      )
     : ui.empty('receipt', 'Nothing posted in this range', 'Add an expense, or choose other dates to see earlier activity.')
 }`,
     });
   });
 
-  web.get(router, '/expenses', (view) => {
+  web.get(router, '/expenses', (view, req) => {
     const { engine, range, filter } = view;
-    const rows = engine.activity(range, filter);
-    const days = Map.groupBy(rows, (row) => row.date);
+    const events = engine.activity(range, filter);
+    const { shown, more } = part(req, events);
+    const days = Map.groupBy(
+      shown.map((event) => engine.row(event)),
+      (row) => row.date,
+    );
     return page(view, {
       title: 'Expenses',
-      context: `${rangeText(view)} · ${plural(rows.length, 'entry', 'entries')}`,
+      context: `${rangeText(view)} · ${plural(events.length, 'entry', 'entries')}`,
       tab: 'expenses',
       tools: html`${tool('/search', 'Search expenses', 'search')}${tool('/filter', 'Filter expenses', 'filter')}`,
       fab: ['/expenses/new', 'Add expense'],
       body: html`${rangeFields(view, '/expenses')}${quickChips(view, '/expenses')}
-${[...days].map(([date, list]) => html`${ui.section(formatWeekday(date))}${activityList(list)}`)}
+${[...days].map(([date, list]) => html`${ui.section(formatWeekday(date))}${activityList(list)}`)}${more}
 ${
-  rows.length === 0 &&
+  events.length === 0 &&
   ui.empty(
     'search',
     'No matching activity',

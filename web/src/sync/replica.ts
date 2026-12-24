@@ -96,6 +96,22 @@ export class Replica {
     );
   }
 
+  /**
+   * Changes to one kind of record, for a device that is far behind. Asking for the kinds in the order of {@link KINDS}
+   * brings every record after those it refers to, so the device can store each part as it comes.
+   */
+  sinceOfKind(kind: Kind, deleted: boolean, after: number, exceptOrigin: string, limit: number): ChangeRow[] {
+    // The plus sign keeps SQLite on the order of changes instead of sorting every change of this kind each time.
+    return this.sql.all(
+      'SELECT * FROM sync_change WHERE seq > ? AND +kind = ? AND deleted = ? AND (origin IS NULL OR origin <> ?) ORDER BY seq LIMIT ?',
+      after,
+      kind,
+      deleted ? 1 : 0,
+      exceptOrigin,
+      limit,
+    );
+  }
+
   read(change: ChangeRow): Change {
     if (!isKind(change.kind)) throw new BadChange(`Unknown kind ${change.kind}`);
     const shape: Shape = KINDS[change.kind];
@@ -112,6 +128,17 @@ export class Replica {
         ]),
       );
     return { kind: change.kind, id: change.record_id, changedAt: change.changed_at, data: row && parts ? { row, parts } : null };
+  }
+
+  /** True when the record here is exactly this one, as after a sync whose answer was lost. */
+  holds(change: Change, here: Change): boolean {
+    if (change.data === null || here.data === null) return change.data === here.data;
+    const same = (a: Row, b: Row): boolean => Object.keys(b).every((name) => (a[name] ?? null) === b[name]);
+    if (!same(change.data.row, here.data.row)) return false;
+    return Object.entries(here.data.parts).every(([table, rows]) => {
+      const sent = change.data?.parts[table] ?? [];
+      return sent.length === rows.length && rows.every((row, index) => same(sent[index] ?? {}, row));
+    });
   }
 
   // Writing --------------------------------------------------------------------------------------------------------------

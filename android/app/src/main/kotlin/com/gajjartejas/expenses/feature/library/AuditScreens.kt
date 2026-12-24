@@ -16,9 +16,12 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -29,6 +32,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
+import com.gajjartejas.expenses.LocalAppContainer
 import com.gajjartejas.expenses.core.model.AuditAction
 import com.gajjartejas.expenses.core.model.AuditEntry
 import com.gajjartejas.expenses.core.model.BudgetPeriod
@@ -306,10 +310,10 @@ internal class AuditFormatter(private val snapshot: LedgerSnapshot, private val 
 }
 
 /**
- * The audit of one record in time order. An expense also gathers its transactions and the events linked to them,
- * so creation, posting and a later cashback link read as one story. Each link is shown once.
+ * The records whose audit makes up one record's story. An expense also gathers its transactions and the events linked to
+ * them, so creation, posting and a later cashback link read as one story.
  */
-internal fun recordHistory(snapshot: LedgerSnapshot, entityType: String, entityId: String): List<AuditEntry> {
+private fun recordsInStory(snapshot: LedgerSnapshot, entityType: String, entityId: String): Set<Pair<String, String>> {
     val keys = mutableSetOf(entityType to entityId)
     if (entityType == EntityType.EXPENSE) {
         val queue = ArrayDeque(snapshot.eventsByExpense[entityId].orEmpty().map { it.id to 0 })
@@ -325,15 +329,17 @@ internal fun recordHistory(snapshot: LedgerSnapshot, entityType: String, entityI
         }
         snapshot.expenseById[entityId]?.attachmentIds?.forEach { keys += EntityType.ATTACHMENT to it }
     }
+    return keys
+}
+
+/** In time order, with each link shown once. */
+private fun List<AuditEntry>.asStory(): List<AuditEntry> {
     val entityOrder = listOf(EntityType.EXPENSE, EntityType.TRANSACTION)
-    return snapshot.audit
-        .filter { (it.entityType to it.entityId) in keys }
-        .sortedWith(
-            compareBy<AuditEntry> { it.createdAt }
-                .thenBy { it.action.ordinal }
-                .thenBy { entityOrder.indexOf(it.entityType).let { i -> if (i < 0) entityOrder.size else i } },
-        )
-        .dedupeLinks()
+    return sortedWith(
+        compareBy<AuditEntry> { it.createdAt }
+            .thenBy { it.action.ordinal }
+            .thenBy { entityOrder.indexOf(it.entityType).let { i -> if (i < 0) entityOrder.size else i } },
+    ).dedupeLinks()
 }
 
 /** A link is audited on both of its transactions; keep one copy. */
@@ -345,22 +351,29 @@ private fun List<AuditEntry>.dedupeLinks(): List<AuditEntry> {
     }
 }
 
+private class Audit(val entries: List<AuditEntry>, val counts: Map<String, Int>)
+
+private const val AUDIT_STEP = 50
+
 /** 54 · Audit history: one record's changes oldest first, or every change newest first. */
 @Composable
 fun AuditHistoryScreen(nav: NavController, entityType: String?, entityId: String?) {
+    val log = LocalAppContainer.current.ledger.audit
     val engine = rememberEngine()
     val settings = rememberSettings()
     var typeFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    var limit by rememberSaveable { mutableIntStateOf(AUDIT_STEP) }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
     val single = entityType != null && entityId != null
     val formatter = remember(snapshot, settings.zone) { AuditFormatter(snapshot, settings.zone) }
-    val entries = remember(snapshot, entityType, entityId) {
-        if (entityType != null && entityId != null) recordHistory(snapshot, entityType, entityId)
-        else snapshot.audit.sortedByDescending { it.createdAt }.dedupeLinks()
-    }
-    val types = remember(entries, single) { if (single) emptyList() else entries.map { it.entityType }.distinct().sortedBy(::entityLabel) }
-    val visible = remember(entries, typeFilter) { if (typeFilter == null) entries else entries.filter { it.entityType == typeFilter } }
+    val audit = produceState<Audit?>(null, snapshot, entityType, entityId, typeFilter, limit) {
+        value = if (entityType != null && entityId != null) Audit(log.about(recordsInStory(snapshot, entityType, entityId)).asStory(), emptyMap())
+        else Audit(log.newest(typeFilter, limit), log.counts())
+    }.value ?: run { Loading(); return }
+    val types = remember(audit) { audit.counts.keys.sortedBy(::entityLabel) }
+    val visible = audit.entries
+    val total = if (single) visible.size else typeFilter?.let { audit.counts[it] ?: 0 } ?: audit.counts.values.sum()
     val grouped = remember(visible, settings.zone) { visible.groupBy { LedgerDates.localDate(it.createdAt, settings.zone) } }
     val recordName = if (single) formatter.entityName(entityType, entityId) else null
 
@@ -369,7 +382,7 @@ fun AuditHistoryScreen(nav: NavController, entityType: String?, entityId: String
         context = if (single) {
             listOfNotNull(entityLabel(entityType), recordName).joinToString(" · ") + " · oldest first"
         } else {
-            "${plural(entries.size, "recorded change")} · newest first · ${settings.zone.id}"
+            "${plural(audit.counts.values.sum(), "recorded change")} · newest first · ${settings.zone.id}"
         },
         onBack = { nav.popBackStack() },
     ) {
@@ -384,7 +397,7 @@ fun AuditHistoryScreen(nav: NavController, entityType: String?, entityId: String
                     options = listOf<String?>(null) + types,
                     selected = setOf(typeFilter),
                     label = { it?.let(::entityLabel) ?: "All records" },
-                    onToggle = { typeFilter = if (typeFilter == it) null else it },
+                    onToggle = { typeFilter = if (typeFilter == it) null else it; limit = AUDIT_STEP },
                 )
             }
         }
@@ -408,6 +421,11 @@ fun AuditHistoryScreen(nav: NavController, entityType: String?, entityId: String
                         )
                     }
                 }
+            }
+        }
+        if (visible.size < total) {
+            item(key = "more") {
+                TextButton(onClick = { limit += AUDIT_STEP }, modifier = Modifier.fillMaxWidth()) { Text("Show more · ${visible.size} of $total") }
             }
         }
     }

@@ -28,6 +28,7 @@ import {
   formError,
   merchantFields,
   netSpending,
+  part,
   plural,
   rangeFields,
   readClassification,
@@ -146,8 +147,8 @@ ${ui.section('Plan and review')}${ui.group(
       .map((impact) => ({ impact, amount: impact.signed === null ? null : engine.shares(impact).filter(mine) }))
       .flatMap(({ impact, amount }) =>
         amount && amount.length > 0 ? [{ impact, amount: amount.reduce((sum, [, value]) => sum + value, 0) }] : [],
-      )
-      .sort((a, b) => (when(a.impact.event) < when(b.impact.event) ? 1 : -1));
+      );
+    const { shown, more } = part(req, rows);
     const net = rows.reduce((sum, row) => sum + row.amount, 0);
     const children =
       id === null
@@ -165,8 +166,8 @@ ${children.length > 0 && html`${ui.section('Below this category')}${ui.group(...
 ${ui.section('Signed amounts')}${
   rows.length === 0
     ? ui.empty('chart', 'Nothing in this range', 'Choose other dates to see postings in this category.')
-    : ui.group(
-        ...rows.map(({ impact, amount }) => {
+    : html`${ui.group(
+        ...shown.map(({ impact, amount }) => {
           const row = engine.row(impact.event);
           return ui.row({
             title: row.title,
@@ -177,7 +178,7 @@ ${ui.section('Signed amounts')}${
           });
         }),
         html`<dl class="details"><div><dt>Net in ${name}</dt><dd><b>${formatMoney(net, engine.currency)}</b></dd></div></dl>`,
-      )
+      )}${more}`
 }`,
     });
   });
@@ -325,6 +326,7 @@ ${ui.toggle(v, 'active', 'Active', 'Inactive budgets keep their settings but are
     const budget = find(param(req, 'id'));
     const status = engine.budgetStatus(budget, budgetDate(view));
     const { currency } = budget;
+    const { shown, more } = part(req, status.lines);
     return page(view, {
       title: budget.name,
       context: `${budgetCategory(engine, budget)} · ${M.BUDGET_PERIOD[budget.period].toLowerCase()} budget`,
@@ -353,8 +355,8 @@ ${ui.section('Settings')}${ui.details(
 ${ui.section('Postings this period', plural(status.lines.length, 'posting'))}${
   status.lines.length === 0
     ? ui.empty('target', 'Nothing posted yet', 'Spending that matches this budget appears here.')
-    : ui.group(
-        ...status.lines.map(({ impact, share: amount }) => {
+    : html`${ui.group(
+        ...shown.map(({ impact, share: amount }) => {
           const row = engine.row(impact.event);
           return ui.row({
             title: row.title,
@@ -365,7 +367,7 @@ ${ui.section('Postings this period', plural(status.lines.length, 'posting'))}${
           });
         }),
         html`<dl class="details"><div><dt>Net spent</dt><dd><b>${formatMoney(status.spent, currency)}</b></dd></div></dl>`,
-      )
+      )}${more}`
 }
 ${postButton(view, `/budgets/${budget.id}/${budget.archived_at ? 'restore' : 'archive'}`, budget.archived_at ? 'Restore budget' : 'Archive budget', { icon: 'archive' })}`,
     });
@@ -382,7 +384,7 @@ ${postButton(view, `/budgets/${budget.id}/${budget.archived_at ? 'restore' : 'ar
 
   // Conversions ----------------------------------------------------------------------------------------------------------
 
-  web.get(router, '/conversions', (view) => {
+  web.get(router, '/conversions', (view, req) => {
     const { engine } = view;
     const lists = engine.valuationCurrencies().map((currency) => [currency, engine.pendingConversions(currency)] as const);
     const count = lists.reduce((sum, [, events]) => sum + events.length, 0);
@@ -401,7 +403,7 @@ ${postButton(view, `/budgets/${budget.id}/${budget.archived_at ? 'restore' : 'ar
               ([currency, events]) =>
                 events.length > 0 &&
                 html`${ui.section(`Needs a value in ${currency}`)}${ui.group(
-                  ...events.map((event) => {
+                  ...part(req, events).shown.map((event) => {
                     const row = engine.row(event);
                     return ui.row({
                       title: row.title,
@@ -412,7 +414,7 @@ ${postButton(view, `/budgets/${budget.id}/${budget.archived_at ? 'restore' : 'ar
                       note: 'Add value',
                     });
                   }),
-                )}`,
+                )}${part(req, events).more}`,
             )}`,
     });
   });

@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
+import com.gajjartejas.expenses.core.model.ExpenseLine
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
 import com.gajjartejas.expenses.core.model.ExpensePredictability
 import com.gajjartejas.expenses.core.model.ItemCategoryType
@@ -64,6 +65,7 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.PairedFields
 import com.gajjartejas.expenses.core.ui.components.PickerField
@@ -75,6 +77,7 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.rememberEngine
+import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
 import com.gajjartejas.expenses.navigation.ChooseItemRoute
@@ -83,6 +86,7 @@ import com.gajjartejas.expenses.navigation.DraftItemRoute
 import com.gajjartejas.expenses.navigation.EditDraftItemRoute
 import com.gajjartejas.expenses.navigation.ExpenseDetailsRoute
 import com.gajjartejas.expenses.navigation.ExpenseItemsRoute
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 private const val NEW_MERCHANT = "__new__"
@@ -301,9 +305,12 @@ fun ChooseItemScreen(nav: NavController, vm: AddExpenseViewModel?, onSelect: (St
             .filter { item -> category == null || item.catalogCategoryIds.any { it in snapshot.withDescendants(category!!) } }
             .filter { item -> val text = "${item.name} ${item.company.orEmpty()} ${item.description.orEmpty()}".lowercase(); words.all { it in text } }
     }
-    val lastPrices = remember(snapshot) {
-        snapshot.expenses.sortedBy { it.date }.flatMap { e -> e.lines.map { it.itemId to it } }.toMap()
-    }
+    // The items show at once; in a large ledger their last prices follow.
+    val lastPrices = rememberReport(snapshot.expenses.size, snapshot) {
+        val latest = HashMap<String, Pair<LocalDate, ExpenseLine>>()
+        snapshot.expenses.forEach { e -> e.lines.forEach { line -> if (latest[line.itemId]?.first?.isAfter(e.date) != true) latest[line.itemId] = e.date to line } }
+        latest.mapValues { it.value.second }
+    }.orEmpty()
     LedgerScaffold(
         title = title,
         context = "Search the catalog by name, or browse a category.",
@@ -325,9 +332,7 @@ fun ChooseItemScreen(nav: NavController, vm: AddExpenseViewModel?, onSelect: (St
             item { EmptyState(Icons.Outlined.Inventory2, if (snapshot.items.isEmpty()) "The catalog is empty" else "No items match", "Create an item to use it in this and future purchases.") }
         } else {
             item {
-                RowGroup {
-                    items.forEachIndexed { i, item ->
-                        if (i > 0) GroupDivider()
+                LongGroup(items) { item ->
                         val last = lastPrices[item.id]
                         LedgerRow(
                             title = item.name,
@@ -337,7 +342,6 @@ fun ChooseItemScreen(nav: NavController, vm: AddExpenseViewModel?, onSelect: (St
                             amountLabel = last?.let { "Last price" },
                             onClick = { onSelect(item.id) },
                         )
-                    }
                 }
             }
         }

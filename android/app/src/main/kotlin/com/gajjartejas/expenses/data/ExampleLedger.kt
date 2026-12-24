@@ -87,8 +87,14 @@ object ExampleLedger {
     private val allIds = RECORDS.values.flatten().toSet()
     fun owns(id: String): Boolean = id in allIds
 
-    /** True while any example payment, account or plan is still here. */
-    fun isLoaded(snapshot: LedgerSnapshot): Boolean = snapshot.events.any { owns(it.id) } || snapshot.sources.any { owns(it.id) } || snapshot.budgets.any { owns(it.id) }
+    /**
+     * True while there is something to remove: an example purchase or plan, even one that outlived the rest because another
+     * device edited it, or an example account that no payment uses.
+     */
+    fun isLoaded(snapshot: LedgerSnapshot): Boolean =
+        listOf("transaction", "expense").any { kind -> RECORDS.getValue(kind).any { it in snapshot.eventById || it in snapshot.expenseById } } ||
+            snapshot.budgets.any { owns(it.id) } ||
+            snapshot.sources.filter { owns(it.id) }.any { account -> snapshot.events.none { event -> event.entries.any { it.sourceId == account.id } } }
 
     /**
      * Deletes the example records and their history. Records of the user's own stay, and so does an example account,
@@ -109,9 +115,11 @@ object ExampleLedger {
 
     suspend fun load(ledger: LedgerRepository): Result<Unit> = ledger.write { loadInto(this) }
 
-    fun loadInto(writer: LedgerWriter) {
-        val records = writer.records
-        if (writer.eventExists(AMAZON_PURCHASE)) return
+    fun loadInto(writer: LedgerWriter): Unit = writer.atomically {
+        if (writer.eventExists(AMAZON_PURCHASE)) return@atomically
+        if (RECORDS.getValue("expense").any(writer::expenseExists)) fail("Part of the example ledger is still here. Remove it, then load it again.")
+        // One that a purchase of the user's own kept here is used again.
+        fun newItem(draft: ItemDraft) = draft.takeUnless { writer.itemExists(it.id) }
         records.saveSource(SourceDraft(CARD, "ICICI Amazon Pay", PaymentSourceType.CREDIT_CARD, "INR", 0, "ICICI Bank", "4002", 20_000_000, 18, 5))
         records.saveSource(SourceDraft(HDFC, "HDFC Savings", PaymentSourceType.BANK_ACCOUNT, "INR", 5_000_000, "HDFC Bank", "7731"))
         records.saveSource(SourceDraft(WALLET, "Amazon Pay balance", PaymentSourceType.DIGITAL_WALLET, "INR", 0, "Amazon"))
@@ -133,8 +141,8 @@ object ExampleLedger {
                 description = "Mouse and keyboard for the home desk", categoryIds = listOf(LedgerSeed.SHOPPING),
                 classification = electronicsNeed, isSubscription = false,
                 lines = listOf(
-                    PurchaseLine(MOUSE, ItemDraft(MOUSE, "Wireless mouse", "Logitech", ItemCategoryType.PHYSICAL, listOf(LedgerSeed.ELECTRONICS), electronicsNeed, weight = 99.0, weightUnit = com.gajjartejas.expenses.core.model.MeasurementUnit.GRAM), 1.0, 79_900),
-                    PurchaseLine(KEYBOARD, ItemDraft(KEYBOARD, "Keyboard", "Logitech", ItemCategoryType.PHYSICAL, listOf(LedgerSeed.ELECTRONICS), electronicsNeed), 1.0, 59_900),
+                    PurchaseLine(MOUSE, newItem(ItemDraft(MOUSE, "Wireless mouse", "Logitech", ItemCategoryType.PHYSICAL, listOf(LedgerSeed.ELECTRONICS), electronicsNeed, weight = 99.0, weightUnit = com.gajjartejas.expenses.core.model.MeasurementUnit.GRAM)), 1.0, 79_900),
+                    PurchaseLine(KEYBOARD, newItem(ItemDraft(KEYBOARD, "Keyboard", "Logitech", ItemCategoryType.PHYSICAL, listOf(LedgerSeed.ELECTRONICS), electronicsNeed)), 1.0, 59_900),
                 ),
             ),
         )
