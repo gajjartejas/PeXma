@@ -9,6 +9,7 @@ import com.example.expenses.data.LedgerRepository
 import com.example.expenses.data.ReportingState
 import com.example.expenses.data.SettingsRepository
 import com.example.expenses.data.engineFlow
+import com.example.expenses.data.sync.SyncManager
 import com.example.expenses.db.LedgerDb
 import com.example.expenses.ledger.IdGenerator
 import com.example.expenses.ledger.LedgerWriter
@@ -26,12 +27,14 @@ class AppContainer(context: Context) {
     val ids: IdGenerator = IdGenerator.Uuid
 
     val settings = SettingsRepository(appContext, scope)
-    private val db = LedgerDb(LedgerDatabaseOpener.driver(appContext))
+    private val driver = LedgerDatabaseOpener.driver(appContext)
+    private val db = LedgerDb(driver)
     private val writer = LedgerWriter(db, clock, ids) { settings.settings.value.reportingCurrency }
     val ledger = LedgerRepository(db, writer, scope)
     val engine = engineFlow(ledger, scope)
     val reporting = ReportingState(clock) { settings.settings.value.zone }
     val files = AttachmentStore(appContext, ids)
+    val sync = SyncManager(appContext, scope, ledger, db, driver, files, clock)
 
     init {
         scope.launch { ledger.snapshot.filterNotNull().collect(settings::follow) }

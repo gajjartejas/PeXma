@@ -22,9 +22,13 @@ import com.example.expenses.reporting.SpendingEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
@@ -117,6 +121,10 @@ class LedgerRepository(
 ) {
     private val loader = LedgerSnapshotLoader(db)
     private val version = MutableStateFlow(0L)
+    private val _saved = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** Emits after each change made on this device, but not for changes that sync brought. */
+    val saved: SharedFlow<Unit> = _saved.asSharedFlow()
 
     val snapshot: StateFlow<LedgerSnapshot?> = version
         .mapLatest { withContext(Dispatchers.IO) { loader.load() } }
@@ -132,7 +140,10 @@ class LedgerRepository(
     /** Runs a ledger write off the main thread. Failures roll back and come back as a user-facing message. */
     suspend fun <T> write(block: LedgerWriter.() -> T): Result<T> {
         val result = withContext(Dispatchers.IO) { runCatching { writer.block() } }
-        if (result.isSuccess) version.update { it + 1 }
+        if (result.isSuccess) {
+            version.update { it + 1 }
+            _saved.tryEmit(Unit)
+        }
         return result
     }
 

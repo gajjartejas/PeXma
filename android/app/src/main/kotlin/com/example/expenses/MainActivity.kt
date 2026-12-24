@@ -31,6 +31,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as ExpensesApp).container.sync.onAppOpened()
+    }
+
     /**
      * Debug builds only: `adb shell am start -n com.example.expenses/.MainActivity --ez load_example true`
      * loads the AGENTS.md reference ledger and shows October 2026, for checking screens against the designs.

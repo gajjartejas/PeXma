@@ -13,6 +13,7 @@ import com.example.expenses.navigation.MerchantsRoute
 import com.example.expenses.navigation.MoreRoute
 import com.example.expenses.navigation.ReceiptPreviewRoute
 import com.example.expenses.navigation.SettingsRoute
+import com.example.expenses.navigation.SyncRoute
 
 /** Library and history (48–55) plus Settings. */
 fun NavGraphBuilder.registerLibraryScreens(nav: NavController) {
@@ -40,4 +41,5 @@ fun NavGraphBuilder.registerLibraryScreens(nav: NavController) {
     }
     composable<MoreRoute> { MoreScreen(nav) }
     composable<SettingsRoute> { SettingsScreen(nav) }
+    composable<SyncRoute> { SyncScreen(nav) }
 }

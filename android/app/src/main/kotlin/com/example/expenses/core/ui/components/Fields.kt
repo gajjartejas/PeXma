@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.example.expenses.core.money.Currencies
 import com.example.expenses.core.time.LedgerDates
@@ -61,6 +62,7 @@ fun LedgerTextField(
     enabled: Boolean = true,
     minLines: Int = 1,
     trailingIcon: (@Composable () -> Unit)? = null,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
 ) {
     OutlinedTextField(
         value = value,
@@ -76,6 +78,7 @@ fun LedgerTextField(
         prefix = prefix?.let { { Text(it) } },
         suffix = suffix?.let { { Text(it) } },
         trailingIcon = trailingIcon,
+        visualTransformation = visualTransformation,
         shape = MaterialTheme.shapes.extraSmall,
     )
 }

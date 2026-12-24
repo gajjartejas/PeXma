@@ -73,3 +73,4 @@ import kotlinx.serialization.Serializable
 @Serializable data class CatalogItemRoute(val itemId: String)
 @Serializable data class EditCatalogItemRoute(val itemId: String? = null)
 @Serializable object SettingsRoute
+@Serializable object SyncRoute

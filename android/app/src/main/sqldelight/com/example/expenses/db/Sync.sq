@@ -18,3 +18,25 @@ SELECT value FROM sync_state WHERE key = ?;
 
 setState:
 INSERT OR REPLACE INTO sync_state(key, value) VALUES (?, ?);
+
+unsentChanges:
+SELECT * FROM sync_change WHERE seq > ? AND origin IS NULL ORDER BY seq;
+
+forgetChange:
+DELETE FROM sync_change WHERE kind = ? AND record_id = ?;
+
+recordChange:
+INSERT INTO sync_change(kind, record_id, changed_at, deleted, origin) VALUES (?, ?, ?, ?, ?);
+
+forgetOrigins:
+UPDATE sync_change SET origin = NULL;
+
+rivalLinks:
+SELECT id FROM transaction_relationship
+WHERE id <> :id AND source_transaction_id = :source AND type = :type AND (target_transaction_id = :target OR type IN ('CASHBACK_FOR', 'REVERSAL_OF'));
+
+rivalSnapshots:
+SELECT id FROM balance_snapshot WHERE id <> :id AND payment_source_id = :source AND snapshot_date = :at;
+
+attachmentFiles:
+SELECT id, local_path, checksum, thumbnail_path FROM attachment;

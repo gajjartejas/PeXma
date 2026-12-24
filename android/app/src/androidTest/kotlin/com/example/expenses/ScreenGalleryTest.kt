@@ -49,7 +49,7 @@ class ScreenGalleryTest : LedgerUiTest() {
             "46-recurring-details" to RecurringDetailsRoute(s.recurring.first().id), "47-edit-recurrence" to EditRecurringRoute(s.recurring.first().id),
             "48-categories" to CategoriesRoute, "49-edit-category" to EditCategoryRoute(electronics), "50-merchants" to MerchantsRoute,
             "51-edit-merchant" to EditMerchantRoute(amazon), "52-attachments" to AttachmentsRoute("EXPENSE", expense),
-            "54-audit-history" to AuditHistoryRoute(EntityType.EXPENSE, expense), "55-more" to MoreRoute, "56-settings" to SettingsRoute,
+            "54-audit-history" to AuditHistoryRoute(EntityType.EXPENSE, expense), "55-more" to MoreRoute, "56-settings" to SettingsRoute, "57-sync" to SyncRoute,
         )
     }
 

@@ -59,7 +59,7 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
         )
     }
 
-    private fun makeThumbnail(source: File, id: String): String? = runCatching {
+    fun makeThumbnail(source: File, id: String): String? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.path, bounds)
         var sample = 1

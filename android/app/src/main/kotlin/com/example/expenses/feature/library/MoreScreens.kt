@@ -19,6 +19,7 @@ import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.Wallpaper
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.expenses.BuildConfig
 import com.example.expenses.LocalAppContainer
@@ -68,6 +70,7 @@ import com.example.expenses.navigation.PaymentMethodsRoute
 import com.example.expenses.navigation.PendingConversionsRoute
 import com.example.expenses.navigation.RecurringRoute
 import com.example.expenses.navigation.SettingsRoute
+import com.example.expenses.navigation.SyncRoute
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -117,7 +120,7 @@ fun MoreScreen(nav: NavController) {
                 MoreRow("Audit history", "Every recorded change, newest first", Icons.Outlined.History, AuditHistoryRoute()),
             ),
             "App" to listOf(
-                MoreRow("Settings and appearance", "Theme, dynamic color, reporting currency and time zone", Icons.Outlined.Settings, SettingsRoute),
+                MoreRow("Settings and appearance", "Theme, reporting currency, time zone and sync", Icons.Outlined.Settings, SettingsRoute),
             ),
         )
     }
@@ -208,10 +211,12 @@ fun SettingsScreen(nav: NavController) {
     val now = remember { container.clock.now() }
     val zones = remember(settings.reportingZone, now) { zoneOptions(settings.reportingZone, now) }
     val currencies = remember(settings.reportingCurrency) { currencyOptions(settings.reportingCurrency) }
+    val connection by container.sync.connection.collectAsStateWithLifecycle()
+    val connected = !connection?.server.isNullOrEmpty()
 
     LedgerScaffold(
         title = "Settings and appearance",
-        context = "Changes apply right away on this device.",
+        context = "Theme stays on this device. Currency and time zone sync.",
         onBack = { nav.popBackStack() },
     ) {
         item(key = "h-appearance") { SectionHeader("Appearance") }
@@ -260,11 +265,22 @@ fun SettingsScreen(nav: NavController) {
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
+        item(key = "h-sync") { SectionHeader("Sync") }
+        item(key = "sync") {
+            RowGroup {
+                LedgerRow(
+                    title = if (connected) "Synced with ${syncHost(connection?.server.orEmpty())}" else "Sync with your web app",
+                    subtitle = if (connected) connection?.problem ?: lastSyncText(connection?.lastSync, settings.zone) else "Not connected. The ledger is only on this device.",
+                    icon = Icons.Outlined.Sync,
+                    onClick = { nav.navigate(SyncRoute) },
+                )
+            }
+        }
         item(key = "h-privacy") { SectionHeader("Privacy") }
         item(key = "privacy") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 InfoBanner("Cards store only the final four digits. CVVs and full numbers are never stored.", icon = Icons.Outlined.Lock)
-                InfoBanner("Receipts and photos are copied into app storage on this device. The ledger keeps only their details.", icon = Icons.Outlined.PhotoLibrary)
+                InfoBanner("Receipts and photos are copied into app storage on this device" + (if (connected) " and your server" else "") + ". The ledger keeps only their details.", icon = Icons.Outlined.PhotoLibrary)
             }
         }
         item(key = "h-about") { SectionHeader("About") }
@@ -272,7 +288,7 @@ fun SettingsScreen(nav: NavController) {
             RowGroup {
                 DetailRow("Version", BuildConfig.VERSION_NAME + if (BuildConfig.DEBUG) " · debug" else "")
                 GroupDivider()
-                DetailRow("Ledger", "Stored on this device")
+                DetailRow("Ledger", if (connected) "On this device and your server" else "Stored on this device")
             }
         }
     }
