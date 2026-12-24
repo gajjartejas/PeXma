@@ -1,0 +1,109 @@
+insertTransaction:
+INSERT INTO financial_transaction(id, external_transaction_id, type, status, amount_minor, currency, transaction_date,
+    posted_date, expense_id, description, notes, created_at, updated_at, archived_at)
+VALUES (:id, :externalId, :type, :status, :amount, :currency, :transactionDate,
+    :postedDate, :expenseId, :description, :notes, :createdAt, :updatedAt, NULL);
+
+transactionById:
+SELECT * FROM financial_transaction WHERE id = ?;
+
+allTransactions:
+SELECT * FROM financial_transaction;
+
+transactionsForExpense:
+SELECT * FROM financial_transaction WHERE expense_id = ?;
+
+setTransactionStatus:
+UPDATE financial_transaction SET status = :status, posted_date = :postedDate, updated_at = :updatedAt WHERE id = :id;
+
+updateTransactionText:
+UPDATE financial_transaction SET description = :description, notes = :notes, external_transaction_id = :externalId,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+setTransactionArchived:
+UPDATE financial_transaction SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+insertEntry:
+INSERT INTO account_entry(id, transaction_id, payment_source_id, direction, amount_minor, currency, payment_method_id,
+    created_at, updated_at)
+VALUES (:id, :transactionId, :sourceId, :direction, :amount, :currency, :methodId, :createdAt, :updatedAt);
+
+entriesForTransaction:
+SELECT * FROM account_entry WHERE transaction_id = ?;
+
+allEntries:
+SELECT * FROM account_entry;
+
+insertRelationship:
+INSERT INTO transaction_relationship(id, source_transaction_id, target_transaction_id, type, description, created_at, updated_at)
+VALUES (:id, :sourceId, :targetId, :type, :description, :createdAt, :updatedAt);
+
+deleteRelationship:
+DELETE FROM transaction_relationship WHERE id = ?;
+
+relationshipById:
+SELECT * FROM transaction_relationship WHERE id = ?;
+
+relationshipsFrom:
+SELECT * FROM transaction_relationship WHERE source_transaction_id = ?;
+
+relationshipsTo:
+SELECT * FROM transaction_relationship WHERE target_transaction_id = ?;
+
+relationshipsOfType:
+SELECT * FROM transaction_relationship WHERE type = ?;
+
+allRelationships:
+SELECT * FROM transaction_relationship;
+
+insertConversion:
+INSERT OR REPLACE INTO account_conversion(transaction_id, original_amount_minor, original_currency, converted_amount_minor,
+    converted_currency, exchange_rate, conversion_date, conversion_source)
+VALUES (:transactionId, :originalAmount, :originalCurrency, :convertedAmount, :convertedCurrency, :rate, :date, :source);
+
+allConversions:
+SELECT * FROM account_conversion;
+
+insertValuationIfAbsent:
+INSERT OR IGNORE INTO budget_valuation(transaction_id, budget_currency, status, equivalent_minor)
+VALUES (:transactionId, :currency, 'PENDING', NULL);
+
+saveValuation:
+INSERT OR REPLACE INTO budget_valuation(transaction_id, budget_currency, status, equivalent_minor)
+VALUES (:transactionId, :currency, 'SAVED', :equivalent);
+
+valuationFor:
+SELECT * FROM budget_valuation WHERE transaction_id = ? AND budget_currency = ?;
+
+allValuations:
+SELECT * FROM budget_valuation;
+
+insertTransactionCategory:
+INSERT OR IGNORE INTO transaction_category(transaction_id, category_id) VALUES (?, ?);
+
+deleteTransactionCategories:
+DELETE FROM transaction_category WHERE transaction_id = ?;
+
+allTransactionCategories:
+SELECT * FROM transaction_category;
+
+insertAllocation:
+INSERT INTO category_allocation(id, transaction_id, category_id, currency, amount_minor, created_at, updated_at)
+VALUES (:id, :transactionId, :categoryId, :currency, :amount, :createdAt, :updatedAt);
+
+deleteAllocationsFor:
+DELETE FROM category_allocation WHERE transaction_id = ?;
+
+allocationsFor:
+SELECT * FROM category_allocation WHERE transaction_id = ? ORDER BY category_id;
+
+allAllocations:
+SELECT * FROM category_allocation;
+
+insertTransactionAttachment:
+INSERT OR IGNORE INTO financial_transaction_attachment(id, financial_transaction_id, attachment_id, created_at, updated_at)
+VALUES (:id, :transactionId, :attachmentId, :createdAt, :updatedAt);
+
+allTransactionAttachments:
+SELECT * FROM financial_transaction_attachment;

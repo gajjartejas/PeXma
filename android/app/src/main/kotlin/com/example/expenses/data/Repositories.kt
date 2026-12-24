@@ -1,0 +1,142 @@
+package com.example.expenses.data
+
+import android.content.Context
+import android.database.sqlite.SQLiteConstraintException
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.expenses.core.time.LedgerDates
+import com.example.expenses.core.time.Clock
+import com.example.expenses.core.time.DateRange
+import com.example.expenses.core.ui.theme.ThemeMode
+import com.example.expenses.db.LedgerDb
+import com.example.expenses.ledger.LedgerError
+import com.example.expenses.ledger.LedgerWriter
+import com.example.expenses.ledger.RecordsWriter
+import com.example.expenses.reporting.ActivityFilter
+import com.example.expenses.reporting.ReportContext
+import com.example.expenses.reporting.SpendingEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val dynamicColor: Boolean = false,
+    val reportingCurrency: String = "INR",
+    val reportingZone: String = ZoneId.systemDefault().id,
+) {
+    val zone: ZoneId get() = runCatching { ZoneId.of(reportingZone) }.getOrDefault(ZoneId.systemDefault())
+}
+
+private val Context.settingsStore by preferencesDataStore(name = "settings")
+
+class SettingsRepository(private val context: Context, scope: CoroutineScope) {
+    private object Keys {
+        val theme = stringPreferencesKey("theme_mode")
+        val dynamic = booleanPreferencesKey("dynamic_color")
+        val currency = stringPreferencesKey("reporting_currency")
+        val zone = stringPreferencesKey("reporting_zone")
+    }
+
+    val settings: StateFlow<AppSettings> = context.settingsStore.data
+        .map { p: Preferences ->
+            AppSettings(
+                themeMode = p[Keys.theme]?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } } ?: ThemeMode.SYSTEM,
+                dynamicColor = p[Keys.dynamic] ?: false,
+                reportingCurrency = p[Keys.currency] ?: "INR",
+                reportingZone = p[Keys.zone] ?: ZoneId.systemDefault().id,
+            )
+        }
+        .stateIn(scope, SharingStarted.Eagerly, AppSettings())
+
+    suspend fun setTheme(mode: ThemeMode) = context.settingsStore.edit { it[Keys.theme] = mode.name }
+    suspend fun setDynamicColor(enabled: Boolean) = context.settingsStore.edit { it[Keys.dynamic] = enabled }
+    suspend fun setReportingCurrency(code: String) = context.settingsStore.edit { it[Keys.currency] = code }
+    suspend fun setReportingZone(zone: String) = context.settingsStore.edit { it[Keys.zone] = zone }
+}
+
+/** The active From/To range and filters, shared by Home, Expenses, Analytics and Filter expenses. */
+class ReportingState(clock: Clock, zone: () -> ZoneId) {
+    private val _range = MutableStateFlow(DateRange.monthOf(LedgerDates.localDate(clock.now(), zone())))
+    val range: StateFlow<DateRange> = _range.asStateFlow()
+
+    private val _filter = MutableStateFlow(ActivityFilter())
+    val filter: StateFlow<ActivityFilter> = _filter.asStateFlow()
+
+    fun setRange(range: DateRange) { _range.value = range }
+    fun setFilter(filter: ActivityFilter) { _filter.value = filter }
+    fun updateFilter(transform: (ActivityFilter) -> ActivityFilter) = _filter.update(transform)
+}
+
+/**
+ * Owns the database and publishes a fresh [LedgerSnapshot] after every successful write.
+ * All writes go through [write], so screens never see a half-applied change.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class LedgerRepository(
+    db: LedgerDb,
+    val writer: LedgerWriter,
+    private val scope: CoroutineScope,
+) {
+    private val loader = LedgerSnapshotLoader(db)
+    private val version = MutableStateFlow(0L)
+
+    val snapshot: StateFlow<LedgerSnapshot?> = version
+        .mapLatest { withContext(Dispatchers.IO) { loader.load() } }
+        .stateIn(scope, SharingStarted.Eagerly, null)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            writer.records.ensureDefaults()
+            version.update { it + 1 }
+        }
+    }
+
+    /** Runs a ledger write off the main thread. Failures roll back and come back as a user-facing message. */
+    suspend fun <T> write(block: LedgerWriter.() -> T): Result<T> {
+        val result = withContext(Dispatchers.IO) { runCatching { writer.block() } }
+        if (result.isSuccess) version.update { it + 1 }
+        return result
+    }
+
+    suspend fun <T> records(block: RecordsWriter.() -> T): Result<T> = write { records.block() }
+
+    fun refresh() = version.update { it + 1 }
+}
+
+/** Combines the snapshot with the reporting settings into the engine every screen reads. */
+fun engineFlow(ledger: LedgerRepository, settings: SettingsRepository, scope: CoroutineScope): StateFlow<SpendingEngine?> =
+    combine(ledger.snapshot.filterNotNull(), settings.settings) { snapshot, s ->
+        SpendingEngine(snapshot, ReportContext(s.reportingCurrency, s.zone))
+    }.stateIn(scope, SharingStarted.Eagerly, null)
+
+/** Turns a failed write into text for the user. */
+fun Throwable.userMessage(): String = when (this) {
+    is LedgerError -> message ?: "That change could not be saved"
+    is SQLiteConstraintException -> when {
+        message?.contains("final four card digits") == true -> "Enter the final four card digits only"
+        message?.contains("Cashback must link to a purchase") == true -> "Cashback must link to a purchase"
+        message?.contains("Reversal link requires a reversal") == true -> "Only a reversal can use that link"
+        message?.contains("UNIQUE") == true -> "That record already exists"
+        message?.contains("FOREIGN KEY") == true -> "A related record is missing"
+        else -> "The change breaks a ledger rule and was not saved"
+    }
+    else -> message ?: "Something went wrong"
+}

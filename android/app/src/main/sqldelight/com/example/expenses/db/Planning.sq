@@ -1,0 +1,42 @@
+insertBudget:
+INSERT INTO budget(id, name, amount_minor, currency, category_id, time_zone, period, start_date, end_date, is_active,
+    created_at, updated_at, archived_at)
+VALUES (:id, :name, :amount, :currency, :categoryId, :timeZone, :period, :startDate, :endDate, :isActive,
+    :createdAt, :updatedAt, NULL);
+
+updateBudget:
+UPDATE budget SET name = :name, amount_minor = :amount, currency = :currency, category_id = :categoryId,
+    time_zone = :timeZone, period = :period, start_date = :startDate, end_date = :endDate, is_active = :isActive,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+setBudgetArchived:
+UPDATE budget SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+budgetById:
+SELECT * FROM budget WHERE id = ?;
+
+allBudgets:
+SELECT * FROM budget ORDER BY name COLLATE NOCASE;
+
+insertRecurring:
+INSERT INTO recurring_expense(id, expense_id, expected_amount_minor, currency, frequency, custom_interval_days,
+    start_date, end_date, next_due_date, payment_source_id, auto_renewal, status, reminder_days_before, created_at, updated_at)
+VALUES (:id, :expenseId, :amount, :currency, :frequency, :customIntervalDays,
+    :startDate, :endDate, :nextDueDate, :sourceId, :autoRenewal, :status, :reminderDaysBefore, :createdAt, :updatedAt);
+
+updateRecurring:
+UPDATE recurring_expense SET expense_id = :expenseId, expected_amount_minor = :amount, currency = :currency,
+    frequency = :frequency, custom_interval_days = :customIntervalDays, start_date = :startDate, end_date = :endDate,
+    next_due_date = :nextDueDate, payment_source_id = :sourceId, auto_renewal = :autoRenewal, status = :status,
+    reminder_days_before = :reminderDaysBefore, updated_at = :updatedAt
+WHERE id = :id;
+
+advanceRecurring:
+UPDATE recurring_expense SET next_due_date = :nextDueDate, status = :status, updated_at = :updatedAt WHERE id = :id;
+
+recurringById:
+SELECT * FROM recurring_expense WHERE id = ?;
+
+allRecurring:
+SELECT * FROM recurring_expense ORDER BY next_due_date;

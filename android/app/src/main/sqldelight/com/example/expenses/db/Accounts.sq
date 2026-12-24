@@ -1,0 +1,60 @@
+insertSource:
+INSERT INTO payment_source(id, name, type, balance_kind, institution_name, masked_number, currency, opening_balance_minor,
+    credit_limit_minor, bill_date, bill_payment_due_date, description, status, created_at, updated_at, archived_at)
+VALUES (:id, :name, :type, :balanceKind, :institution, :masked, :currency, :openingBalance,
+    :creditLimit, :billDate, :dueDate, :description, :status, :createdAt, :updatedAt, NULL);
+
+updateSource:
+UPDATE payment_source SET name = :name, type = :type, institution_name = :institution, masked_number = :masked,
+    currency = :currency, opening_balance_minor = :openingBalance, credit_limit_minor = :creditLimit,
+    bill_date = :billDate, bill_payment_due_date = :dueDate, description = :description, status = :status,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+setSourceArchived:
+UPDATE payment_source SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+allSources:
+SELECT * FROM payment_source ORDER BY name COLLATE NOCASE;
+
+sourceById:
+SELECT * FROM payment_source WHERE id = ?;
+
+allBalances:
+SELECT payment_source_id, currency, CAST(balance_minor AS INTEGER) AS balance_minor FROM account_balance;
+
+balanceFor:
+SELECT CAST(balance_minor AS INTEGER) FROM account_balance WHERE payment_source_id = ?;
+
+entryCountForSource:
+SELECT COUNT(*) FROM account_entry WHERE payment_source_id = ?;
+
+insertMethod:
+INSERT INTO payment_method(id, name, type, created_at, updated_at, archived_at)
+VALUES (:id, :name, :type, :createdAt, :updatedAt, NULL);
+
+insertMethodIfAbsent:
+INSERT OR IGNORE INTO payment_method(id, name, type, created_at, updated_at, archived_at)
+VALUES (:id, :name, :type, :createdAt, :updatedAt, NULL);
+
+updateMethod:
+UPDATE payment_method SET name = :name, type = :type, updated_at = :updatedAt WHERE id = :id;
+
+setMethodArchived:
+UPDATE payment_method SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+allMethods:
+SELECT * FROM payment_method ORDER BY name COLLATE NOCASE;
+
+methodById:
+SELECT * FROM payment_method WHERE id = ?;
+
+insertSnapshot:
+INSERT INTO balance_snapshot(id, payment_source_id, balance_minor, currency, snapshot_date, description, created_at, updated_at)
+VALUES (:id, :sourceId, :balance, :currency, :snapshotDate, :description, :createdAt, :updatedAt);
+
+allSnapshots:
+SELECT * FROM balance_snapshot ORDER BY snapshot_date DESC;
+
+snapshotById:
+SELECT * FROM balance_snapshot WHERE id = ?;

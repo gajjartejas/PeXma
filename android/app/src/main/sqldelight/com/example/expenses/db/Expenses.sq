@@ -1,0 +1,52 @@
+insertExpense:
+INSERT INTO expense(id, title, date, platform_id, frequency, predictability, necessity, description, status,
+    created_at, updated_at, archived_at, is_subscription)
+VALUES (:id, :title, :date, :platformId, :frequency, :predictability, :necessity, :description, :status,
+    :createdAt, :updatedAt, NULL, :isSubscription);
+
+updateExpense:
+UPDATE expense SET title = :title, date = :date, platform_id = :platformId, frequency = :frequency,
+    predictability = :predictability, necessity = :necessity, description = :description, status = :status,
+    is_subscription = :isSubscription, updated_at = :updatedAt
+WHERE id = :id;
+
+setExpenseArchived:
+UPDATE expense SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+expenseById:
+SELECT * FROM expense WHERE id = ?;
+
+allExpenses:
+SELECT * FROM expense;
+
+insertExpenseItem:
+INSERT INTO expense_item(expense_id, item_id, quantity, unit_price_minor, currency, discount_minor, notes)
+VALUES (:expenseId, :itemId, :quantity, :unitPrice, :currency, :discount, :notes);
+
+allExpenseItems:
+SELECT * FROM expense_item;
+
+expenseItemsFor:
+SELECT * FROM expense_item WHERE expense_id = ?;
+
+insertExpenseCategory:
+INSERT OR IGNORE INTO expense_category(expense_id, category_id) VALUES (?, ?);
+
+deleteExpenseCategories:
+DELETE FROM expense_category WHERE expense_id = ?;
+
+expenseCategoriesFor:
+SELECT category_id FROM expense_category WHERE expense_id = ?;
+
+allExpenseCategories:
+SELECT * FROM expense_category;
+
+insertExpenseAttachment:
+INSERT OR IGNORE INTO expense_attachment(id, expense_id, attachment_id, created_at, updated_at)
+VALUES (:id, :expenseId, :attachmentId, :createdAt, :updatedAt);
+
+deleteExpenseAttachment:
+DELETE FROM expense_attachment WHERE expense_id = :expenseId AND attachment_id = :attachmentId;
+
+allExpenseAttachments:
+SELECT * FROM expense_attachment;

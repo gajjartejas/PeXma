@@ -1,0 +1,80 @@
+insertItem:
+INSERT INTO item(id, name, company, category, quantity, weight, weight_unit, size, size_unit, is_virtual, frequency,
+    predictability, necessity, description, valid_until, created_at, updated_at, archived_at)
+VALUES (:id, :name, :company, :category, :quantity, :weight, :weightUnit, :size, :sizeUnit, :isVirtual, :frequency,
+    :predictability, :necessity, :description, :validUntil, :createdAt, :updatedAt, NULL);
+
+updateItem:
+UPDATE item SET name = :name, company = :company, category = :category, quantity = :quantity, weight = :weight,
+    weight_unit = :weightUnit, size = :size, size_unit = :sizeUnit, is_virtual = :isVirtual, frequency = :frequency,
+    predictability = :predictability, necessity = :necessity, description = :description, valid_until = :validUntil,
+    updated_at = :updatedAt
+WHERE id = :id;
+
+setItemArchived:
+UPDATE item SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+itemById:
+SELECT * FROM item WHERE id = ?;
+
+allItems:
+SELECT * FROM item ORDER BY name COLLATE NOCASE;
+
+insertItemCategory:
+INSERT OR IGNORE INTO item_category(item_id, category_id) VALUES (?, ?);
+
+deleteItemCategories:
+DELETE FROM item_category WHERE item_id = ?;
+
+allItemCategories:
+SELECT * FROM item_category;
+
+insertItemAttachment:
+INSERT OR IGNORE INTO item_attachment(id, item_id, attachment_id, created_at, updated_at)
+VALUES (:id, :itemId, :attachmentId, :createdAt, :updatedAt);
+
+deleteItemAttachment:
+DELETE FROM item_attachment WHERE item_id = :itemId AND attachment_id = :attachmentId;
+
+allItemAttachments:
+SELECT * FROM item_attachment;
+
+insertCategory:
+INSERT INTO category(id, name, parent_id, type, icon, color, description, created_at, updated_at, archived_at)
+VALUES (:id, :name, :parentId, :type, :icon, :color, :description, :createdAt, :updatedAt, NULL);
+
+insertCategoryIfAbsent:
+INSERT OR IGNORE INTO category(id, name, parent_id, type, icon, color, description, created_at, updated_at, archived_at)
+VALUES (:id, :name, :parentId, :type, :icon, :color, :description, :createdAt, :updatedAt, NULL);
+
+updateCategory:
+UPDATE category SET name = :name, parent_id = :parentId, type = :type, icon = :icon, color = :color,
+    description = :description, updated_at = :updatedAt
+WHERE id = :id;
+
+setCategoryArchived:
+UPDATE category SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+categoryById:
+SELECT * FROM category WHERE id = ?;
+
+allCategories:
+SELECT * FROM category ORDER BY name COLLATE NOCASE;
+
+insertPlatform:
+INSERT INTO platform(id, name, website, logo_attachment_id, description, created_at, updated_at, archived_at)
+VALUES (:id, :name, :website, :logoAttachmentId, :description, :createdAt, :updatedAt, NULL);
+
+updatePlatform:
+UPDATE platform SET name = :name, website = :website, logo_attachment_id = :logoAttachmentId,
+    description = :description, updated_at = :updatedAt
+WHERE id = :id;
+
+setPlatformArchived:
+UPDATE platform SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;
+
+platformById:
+SELECT * FROM platform WHERE id = ?;
+
+allPlatforms:
+SELECT * FROM platform ORDER BY name COLLATE NOCASE;

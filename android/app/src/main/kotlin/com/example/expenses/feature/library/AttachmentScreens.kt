@@ -1,0 +1,430 @@
+package com.example.expenses.feature.library
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.BrokenImage
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavController
+import coil3.compose.AsyncImage
+import com.example.expenses.AppContainer
+import com.example.expenses.LocalAppContainer
+import com.example.expenses.core.model.AttachmentOwner
+import com.example.expenses.core.model.AttachmentRecord
+import com.example.expenses.core.model.AttachmentType
+import com.example.expenses.core.model.TransactionType
+import com.example.expenses.core.money.LineMath
+import com.example.expenses.core.money.MoneyFormatter
+import com.example.expenses.core.time.LedgerDates
+import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.ConfirmDialog
+import com.example.expenses.core.ui.components.DetailRow
+import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.GroupDivider
+import com.example.expenses.core.ui.components.InfoBanner
+import com.example.expenses.core.ui.components.LedgerRow
+import com.example.expenses.core.ui.components.LedgerScaffold
+import com.example.expenses.core.ui.components.Loading
+import com.example.expenses.core.ui.components.RowGroup
+import com.example.expenses.core.ui.components.SectionHeader
+import com.example.expenses.core.ui.theme.Dimens
+import com.example.expenses.data.LedgerSnapshot
+import com.example.expenses.feature.common.rememberEngine
+import com.example.expenses.feature.common.rememberSettings
+import com.example.expenses.feature.common.rememberSubmitter
+import com.example.expenses.navigation.AccountDetailsRoute
+import com.example.expenses.navigation.CatalogItemRoute
+import com.example.expenses.navigation.EditMerchantRoute
+import com.example.expenses.navigation.ExpenseDetailsRoute
+import com.example.expenses.navigation.ReceiptPreviewRoute
+import com.example.expenses.navigation.TransactionDetailsRoute
+import com.example.expenses.reporting.SpendingEngine
+import kotlinx.coroutines.CancellationException
+
+/** One file in the list, with the record it is linked to and how it relates to the screen's owner. */
+private data class AttachmentEntry(val record: AttachmentRecord, val owner: AttachmentOwner, val label: String) {
+    val removable get() = owner.kind == AttachmentOwner.Kind.EXPENSE || owner.kind == AttachmentOwner.Kind.ITEM
+}
+
+private data class AttachmentSection(val title: String?, val entries: List<AttachmentEntry>)
+
+internal fun ownerName(snapshot: LedgerSnapshot, owner: AttachmentOwner): String? = when (owner.kind) {
+    AttachmentOwner.Kind.EXPENSE -> snapshot.expenseById[owner.id]?.title
+    AttachmentOwner.Kind.ITEM -> snapshot.itemById[owner.id]?.name
+    AttachmentOwner.Kind.TRANSACTION -> snapshot.eventById[owner.id]?.let { it.description ?: it.type.label }
+    AttachmentOwner.Kind.SOURCE -> snapshot.sourceById[owner.id]?.displayName
+}
+
+private fun ownerKindLabel(kind: AttachmentOwner.Kind) = when (kind) {
+    AttachmentOwner.Kind.EXPENSE -> "expense"
+    AttachmentOwner.Kind.ITEM -> "item"
+    AttachmentOwner.Kind.TRANSACTION -> "transaction"
+    AttachmentOwner.Kind.SOURCE -> "account"
+}
+
+private fun sections(snapshot: LedgerSnapshot, owner: AttachmentOwner): List<AttachmentSection> {
+    val seen = mutableSetOf<String>()
+    fun entries(o: AttachmentOwner, label: (AttachmentRecord) -> String) =
+        snapshot.attachmentsFor(o).sortedBy { it.createdAt }.filter { seen.add(it.id) }.map { AttachmentEntry(it, o, label(it)) }
+
+    val direct = entries(owner) { it.type.label }
+    if (owner.kind != AttachmentOwner.Kind.EXPENSE) return listOf(AttachmentSection(null, direct))
+    val expense = snapshot.expenseById[owner.id] ?: return listOf(AttachmentSection(null, direct))
+    val itemFiles = expense.lines.map { it.itemId }.distinct().flatMap { itemId ->
+        val name = snapshot.itemById[itemId]?.name
+        entries(AttachmentOwner(AttachmentOwner.Kind.ITEM, itemId)) { listOfNotNull("Item photo", name).joinToString(" · ") }
+    }
+    val receipts = snapshot.eventsByExpense[expense.id].orEmpty().flatMap { event ->
+        entries(AttachmentOwner(AttachmentOwner.Kind.TRANSACTION, event.id)) { "Receipt · ${event.type.label}" }
+    }
+    return listOf(
+        AttachmentSection("On this expense", direct),
+        AttachmentSection("Item photos", itemFiles),
+        AttachmentSection("Receipts on payments", receipts),
+    ).filter { it.entries.isNotEmpty() }
+}
+
+/** Copies the picked file into app storage, then links it. The copy is deleted if the write fails. */
+private suspend fun AppContainer.addAttachment(owner: AttachmentOwner, uri: Uri): Result<Unit> {
+    val draft = try {
+        files.import(uri)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        return Result.failure(IllegalStateException("That file could not be read"))
+    }
+    val result = ledger.records { attach(owner, draft) }
+    if (result.isFailure) files.discard(listOf(draft))
+    return result
+}
+
+/** 52 · Attachments: files linked to a record; for an expense also its item photos and payment receipts. */
+@Composable
+fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
+    val engine = rememberEngine()
+    val submitter = rememberSubmitter()
+    var menuOpen by remember { mutableStateOf(false) }
+    var pendingRemove by remember { mutableStateOf<AttachmentEntry?>(null) }
+    val kind = AttachmentOwner.Kind.entries.firstOrNull { it.name == ownerKind }
+    val owner = kind?.let { AttachmentOwner(it, ownerId) }
+
+    fun add(uri: Uri) {
+        val target = owner ?: return
+        submitter.run({ addAttachment(target, uri) }) { submitter.message("Attachment added") }
+    }
+    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::add) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::add) }
+
+    if (engine == null) { Loading(); return }
+    val snapshot = engine.snapshot
+    val name = owner?.let { ownerName(snapshot, it) }
+    if (owner == null || name == null) {
+        LedgerScaffold(title = "Attachments", onBack = { nav.popBackStack() }) {
+            item { EmptyState(Icons.Outlined.AttachFile, "Record not found", "The record these files belong to no longer exists.") }
+        }
+        return
+    }
+    val groups = remember(snapshot, owner) { sections(snapshot, owner) }
+    val count = groups.sumOf { it.entries.size }
+    val contextLine = buildList {
+        add(name)
+        snapshot.expenseById[owner.id]?.takeIf { owner.kind == AttachmentOwner.Kind.EXPENSE }?.let { add(LedgerDates.day(it.date)) }
+        add(plural(count, "file"))
+    }.joinToString(" · ")
+
+    LedgerScaffold(
+        title = "Attachments",
+        context = contextLine,
+        onBack = { nav.popBackStack() },
+        snackbar = submitter.snackbar,
+        floatingActionButton = {
+            Box {
+                ExtendedFloatingActionButton(
+                    onClick = { if (!submitter.busy) menuOpen = true },
+                    icon = {
+                        if (submitter.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        else Icon(Icons.Outlined.Add, contentDescription = null)
+                    },
+                    text = { Text(if (submitter.busy) "Adding…" else "Add attachment") },
+                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Photo") },
+                        leadingIcon = { Icon(Icons.Outlined.Image, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File (PDF, etc.)") },
+                        leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
+                        onClick = {
+                            menuOpen = false
+                            filePicker.launch(arrayOf("application/pdf", "image/*", "text/*", "application/*"))
+                        },
+                    )
+                }
+            }
+        },
+    ) {
+        if (count == 0) {
+            item(key = "empty") {
+                EmptyState(
+                    Icons.Outlined.AttachFile, "No attachments yet",
+                    "Add a receipt photo or a PDF invoice for this ${ownerKindLabel(owner.kind)}. Files are copied into app storage on this device.",
+                )
+            }
+        }
+        groups.forEach { section ->
+            if (section.title != null) item(key = "h-${section.title}") { SectionHeader(section.title) }
+            item(key = "g-${section.title}") {
+                RowGroup {
+                    section.entries.forEachIndexed { i, entry ->
+                        if (i > 0) GroupDivider()
+                        val r = entry.record
+                        MediaRow(
+                            title = r.fileName,
+                            subtitle = listOf(entry.label, if (entry.label == r.type.label) null else r.type.label, formatSize(r.sizeBytes))
+                                .filterNotNull().joinToString(" · "),
+                            leading = { AttachmentThumb(r) },
+                            trailing = if (entry.removable) ({
+                                IconButton(onClick = { pendingRemove = entry }) {
+                                    Icon(Icons.Outlined.LinkOff, contentDescription = "Remove ${r.fileName}")
+                                }
+                            }) else null,
+                            onClick = { nav.navigate(ReceiptPreviewRoute(r.id)) },
+                        )
+                    }
+                }
+            }
+        }
+        if (count > 0) {
+            item(key = "note") {
+                InfoBanner(
+                    "Removing unlinks a file from its expense or item. Receipts on payments stay with the transaction. Every change is kept in audit history.",
+                    Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+    }
+
+    pendingRemove?.let { entry ->
+        val from = ownerName(snapshot, entry.owner) ?: "this record"
+        ConfirmDialog(
+            title = "Remove attachment?",
+            body = "“${entry.record.fileName}” will no longer be linked to $from. The change is recorded in audit history.",
+            confirmText = "Remove",
+            onConfirm = {
+                pendingRemove = null
+                submitter.run({ ledger.records { detach(entry.owner, entry.record.id) } }) { submitter.message("Attachment removed") }
+            },
+            onDismiss = { pendingRemove = null },
+        )
+    }
+}
+
+/** 53 · Receipt preview: the image or the PDF's first page, its file details and the linked records. */
+@Composable
+fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
+    val container = LocalAppContainer.current
+    val engine = rememberEngine()
+    val settings = rememberSettings()
+    if (engine == null) { Loading(); return }
+    val snapshot = engine.snapshot
+    val record = snapshot.attachmentById[attachmentId]
+    if (record == null) {
+        LedgerScaffold(title = "Receipt preview", onBack = { nav.popBackStack() }) {
+            item { EmptyState(Icons.Outlined.BrokenImage, "File not found", "This attachment no longer exists.") }
+        }
+        return
+    }
+    val file = remember(record.localPath) { container.files.file(record.localPath) }
+    val exists = remember(file) { file.exists() }
+    val owners = snapshot.attachmentOwners[attachmentId].orEmpty()
+    val logoFor = snapshot.platforms.filter { it.logoAttachmentId == attachmentId }
+
+    LedgerScaffold(
+        title = "Receipt preview",
+        context = "${record.fileName} · ${record.type.label}",
+        onBack = { nav.popBackStack() },
+    ) {
+        item(key = "preview") {
+            when {
+                !exists -> PreviewUnavailable(Icons.Outlined.BrokenImage, "The file is missing from app storage. Its details are kept below.")
+                record.type == AttachmentType.IMAGE -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(shape = RoundedCornerShape(Dimens.cardRadius), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Zoomable {
+                            AsyncImage(
+                                model = file,
+                                contentDescription = "Receipt image ${record.fileName}",
+                                contentScale = ContentScale.FillWidth,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                            )
+                        }
+                    }
+                    Text("Pinch or double-tap to zoom", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                record.type == AttachmentType.PDF -> PdfFirstPage(file, record.fileName)
+                else -> PreviewUnavailable(attachmentIcon(record.type), "No preview for ${record.type.label.lowercase()} files. The file is stored with the record.")
+            }
+        }
+        item(key = "h-file") { SectionHeader("File") }
+        item(key = "file") {
+            RowGroup {
+                DetailRow("File name", record.fileName)
+                GroupDivider()
+                DetailRow("Type", "${record.type.label} · ${record.mimeType}")
+                GroupDivider()
+                DetailRow("Size", formatSize(record.sizeBytes))
+                GroupDivider()
+                DetailRow("Added", LedgerDates.dateTime(record.createdAt, settings.zone))
+                if (!record.description.isNullOrBlank()) {
+                    GroupDivider()
+                    DetailRow("Description", record.description)
+                }
+            }
+        }
+        item(key = "h-linked") { SectionHeader("Linked to") }
+        item(key = "linked") {
+            if (owners.isEmpty() && logoFor.isEmpty()) {
+                InfoBanner("This file is not linked to any record. It stays in audit history.")
+            } else {
+                RowGroup {
+                    var first = true
+                    owners.forEach { owner ->
+                        if (!first) GroupDivider()
+                        first = false
+                        LinkedOwner(owner, engine, nav)
+                    }
+                    logoFor.forEach { platform ->
+                        if (!first) GroupDivider()
+                        first = false
+                        LedgerRow(
+                            title = platform.name,
+                            subtitle = "Merchant logo",
+                            icon = Icons.Outlined.Storefront,
+                            trailing = { Chevron() },
+                            onClick = { nav.navigate(EditMerchantRoute(platform.id)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LinkedOwner(owner: AttachmentOwner, engine: SpendingEngine, nav: NavController) {
+    val snapshot = engine.snapshot
+    when (owner.kind) {
+        AttachmentOwner.Kind.EXPENSE -> {
+            val expense = snapshot.expenseById[owner.id] ?: return
+            val summary = remember(engine, owner.id) { engine.expenseSummary(owner.id) }
+            val lines = expense.lines
+            Column {
+                LedgerRow(
+                    title = expense.title,
+                    subtitle = listOfNotNull(
+                        "Expense",
+                        LedgerDates.day(expense.date),
+                        if (lines.isEmpty()) null else plural(lines.size, "item"),
+                    ).joinToString(" · "),
+                    icon = LedgerIcons.transaction(TransactionType.PURCHASE),
+                    amount = summary?.takeIf { it.purchases.isNotEmpty() }?.let { MoneyFormatter.format(it.currentPaidMinor, it.currency) },
+                    amountLabel = summary?.takeIf { it.purchases.isNotEmpty() }?.let { "Paid" },
+                    trailing = { Chevron() },
+                    onClick = { nav.navigate(ExpenseDetailsRoute(expense.id)) },
+                )
+                // The receipt's line items, so a ₹1,398 receipt reads as ₹799 + ₹599.
+                lines.forEach { line ->
+                    val item = snapshot.itemById[line.itemId]
+                    val currency = line.currency ?: summary?.currency
+                    val total = line.lineTotalMinor
+                    val qty = if (line.quantity == 1.0) "" else " × ${LineMath.formatQuantity(line.quantity)}"
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 70.dp, end = 52.dp, bottom = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text(
+                            (item?.name ?: "Item") + qty, style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
+                        )
+                        if (total != null && currency != null) {
+                            Text(MoneyFormatter.format(total, currency), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.End)
+                        }
+                    }
+                }
+                if (lines.isNotEmpty()) Spacer(Modifier.height(6.dp))
+            }
+        }
+        AttachmentOwner.Kind.ITEM -> {
+            val item = snapshot.itemById[owner.id] ?: return
+            LedgerRow(
+                title = item.name,
+                subtitle = listOfNotNull("Item photo", item.category.label, item.company).joinToString(" · "),
+                icon = Icons.Outlined.Image,
+                trailing = { Chevron() },
+                onClick = { nav.navigate(CatalogItemRoute(item.id)) },
+            )
+        }
+        AttachmentOwner.Kind.TRANSACTION -> {
+            val event = snapshot.eventById[owner.id] ?: return
+            val zone = rememberSettings().zone
+            LedgerRow(
+                title = event.description ?: event.type.label,
+                subtitle = "${event.type.label} · ${LedgerDates.day(LedgerDates.localDate(event.effectiveInstant, zone))} · ${event.status.label}",
+                icon = LedgerIcons.transaction(event.type),
+                amount = MoneyFormatter.format(event.amountMinor, event.currency),
+                trailing = { Chevron() },
+                onClick = { nav.navigate(TransactionDetailsRoute(event.id)) },
+            )
+        }
+        AttachmentOwner.Kind.SOURCE -> {
+            val source = snapshot.sourceById[owner.id] ?: return
+            LedgerRow(
+                title = source.displayName,
+                subtitle = "Account · ${source.type.label}",
+                icon = LedgerIcons.source(source.type),
+                trailing = { Chevron() },
+                onClick = { nav.navigate(AccountDetailsRoute(source.id)) },
+            )
+        }
+    }
+}

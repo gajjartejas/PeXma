@@ -1,0 +1,31 @@
+insertAttachment:
+INSERT INTO attachment(id, file_name, local_path, mime_type, type, size_bytes, checksum, thumbnail_path, description,
+    created_at, updated_at)
+VALUES (:id, :fileName, :localPath, :mimeType, :type, :sizeBytes, :checksum, :thumbnailPath, :description,
+    :createdAt, :updatedAt);
+
+updateAttachmentDescription:
+UPDATE attachment SET description = :description, updated_at = :updatedAt WHERE id = :id;
+
+attachmentById:
+SELECT * FROM attachment WHERE id = ?;
+
+allAttachments:
+SELECT * FROM attachment;
+
+insertSourceAttachment:
+INSERT OR IGNORE INTO payment_source_attachment(id, payment_source_id, attachment_id, created_at, updated_at)
+VALUES (:id, :sourceId, :attachmentId, :createdAt, :updatedAt);
+
+allSourceAttachments:
+SELECT * FROM payment_source_attachment;
+
+insertAudit:
+INSERT INTO audit_log(id, entity_type, entity_id, action, previous_data, new_data, description, created_at, updated_at)
+VALUES (:id, :entityType, :entityId, :action, :previousData, :newData, :description, :createdAt, :updatedAt);
+
+allAudit:
+SELECT * FROM audit_log ORDER BY created_at DESC, id;
+
+auditFor:
+SELECT * FROM audit_log WHERE entity_type = ? AND entity_id = ? ORDER BY created_at, id;
