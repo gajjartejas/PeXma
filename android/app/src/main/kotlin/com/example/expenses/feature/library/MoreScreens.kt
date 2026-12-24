@@ -269,7 +269,11 @@ fun SettingsScreen(nav: NavController) {
         item(key = "sync") {
             RowGroup {
                 LedgerRow(
-                    title = if (connected) "Synced with ${syncHost(connection?.server.orEmpty())}" else "Sync with your web app",
+                    title = when {
+                        !connected -> "Sync with your web app"
+                        connection?.signedOut == true -> "Sync has stopped"
+                        else -> "Synced with ${syncHost(connection?.server.orEmpty())}"
+                    },
                     subtitle = if (connected) connection?.problem ?: lastSyncText(connection?.lastSync, settings.zone) else "Not connected. The ledger is only on this device.",
                     icon = Icons.Outlined.Sync,
                     onClick = { nav.navigate(SyncRoute) },

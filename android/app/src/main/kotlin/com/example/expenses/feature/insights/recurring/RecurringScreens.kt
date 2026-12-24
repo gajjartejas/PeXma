@@ -233,11 +233,7 @@ fun RecurringDetailsScreen(nav: NavController, recurringId: String) {
     val expense = snapshot.expenseById[schedule.expenseId]
     val title = templateTitle(snapshot, schedule)
     val colors = LedgerTheme.colors
-    val payments = remember(snapshot, schedule.expenseId) {
-        snapshot.eventsByExpense[schedule.expenseId].orEmpty()
-            .filter { it.type == TransactionType.PURCHASE && it.isPosted }
-            .sortedByDescending { it.effectiveInstant }
-    }
+    val payments = remember(engine, schedule) { engine.paymentsFor(schedule) }
     val canRecord = schedule.status !in ENDED
 
     LedgerScaffold(

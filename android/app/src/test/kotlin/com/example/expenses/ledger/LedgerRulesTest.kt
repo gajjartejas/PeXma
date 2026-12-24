@@ -2,7 +2,10 @@ package com.example.expenses.ledger
 
 import com.example.expenses.core.model.BudgetPeriod
 import com.example.expenses.core.model.EntryDirection
+import com.example.expenses.core.model.ExpenseFrequency
 import com.example.expenses.core.model.PaymentMethodType
+import com.example.expenses.core.model.RecurringExpense
+import com.example.expenses.core.model.RecurringExpenseStatus
 import com.example.expenses.core.model.RelationshipType
 import com.example.expenses.core.model.TransactionType
 import com.example.expenses.core.time.DateRange
@@ -334,6 +337,29 @@ class LedgerRulesTest {
                 writer.records.saveSource(SourceDraft(uuid(), "Card", com.example.expenses.core.model.PaymentSourceType.CREDIT_CARD, "INR", 0, lastFour = "1234", billDay = 32))
             }
             assertNull(snapshot().sources.firstOrNull())
+        }
+    }
+
+    @Test
+    fun aScheduleListsThePaymentsRecordedForIt() {
+        LedgerFixture().run {
+            val card = card()
+            val template = purchase(card, 64_900, ist(2026, 10, 1), title = "Netflix", platform = "Netflix")
+            val platform = snapshot().expenseById.getValue(template.expenseId).platformId
+            val schedule = RecurringExpense(
+                id = uuid(), expenseId = template.expenseId, expectedAmountMinor = 64_900, currency = "INR", frequency = ExpenseFrequency.MONTHLY,
+                customIntervalDays = null, startDate = LocalDate.of(2026, 10, 1), endDate = null, nextDueDate = LocalDate.of(2026, 11, 1),
+                sourceId = card, autoRenewal = null, status = RecurringExpenseStatus.ACTIVE, reminderDaysBefore = null,
+            )
+            val november = LedgerFixture.Purchase(uuid(), uuid())
+            writer.postPurchase(
+                PurchaseDraft(
+                    expenseId = november.expenseId, transactionId = november.transactionId, entryId = uuid(), title = "netflix ", date = LocalDate.of(2026, 11, 1),
+                    amountMinor = 64_900, currency = "INR", posting = Posting.posted(ist(2026, 11, 1)), sourceId = card, platformId = platform, categoryIds = emptyList(),
+                ),
+            )
+            purchase(card, 100, ist(2026, 11, 2), title = "Netflix", platform = "Another shop")
+            assertEquals(listOf(november.transactionId, template.transactionId), engine().paymentsFor(schedule).map { it.id })
         }
     }
 }

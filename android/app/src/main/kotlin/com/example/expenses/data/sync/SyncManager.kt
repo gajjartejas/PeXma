@@ -163,8 +163,8 @@ class SyncManager(
                 null
             } catch (error: SyncError) {
                 context.syncStore.edit {
-                    it[Keys.problem] = error.message.orEmpty()
                     if (error.kind == SyncError.Kind.SIGNED_OUT) it[Keys.signedOut] = "1"
+                    it[Keys.problem] = if (error.kind == SyncError.Kind.SIGNED_OUT) "This phone no longer has access. Sign in again to keep syncing." else error.message.orEmpty()
                 }
                 error
             } finally {

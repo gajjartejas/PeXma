@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasClickAction
@@ -119,8 +120,7 @@ abstract class LedgerUiTest {
     protected fun click(text: String, substring: Boolean = false) {
         val matcher = hasText(text, substring = substring) and hasClickAction()
         scrollTo(matcher)
-        rule.onAllNodes(matcher).onFirst().performClick()
-        rule.waitForIdle()
+        tap(matcher)
     }
 
     protected fun fill(label: String, value: String) {
@@ -145,32 +145,50 @@ abstract class LedgerUiTest {
     protected fun choose(text: String) {
         val matcher = hasText(text, substring = true) and hasClickAction() and !isField
         rule.waitUntil(8_000) { rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
-        reveal(matcher)
-        rule.onAllNodes(matcher).onFirst().performClick()
-        rule.waitForIdle()
+        tap(matcher)
+    }
+
+    /**
+     * Taps a node once it has stopped moving. The keyboard and menus slide in after the app reports itself idle, and a
+     * tap aimed at where a button was a moment ago lands on something else.
+     */
+    private fun tap(matcher: SemanticsMatcher, index: Int = 0) {
+        val typing = rule.onAllNodes(isField and isFocused()).fetchSemanticsNodes().isNotEmpty()
+        val needed = if (typing) 6 else 2
+        var last: Any? = null
+        var still = 0
+        repeat(80) {
+            rule.waitForIdle()
+            reveal(matcher, index)
+            val place = rule.onAllNodes(matcher).fetchSemanticsNodes().getOrNull(index)?.run { positionInRoot to size }
+            still = if (place != null && place == last) still + 1 else 0
+            last = place
+            if (still >= needed) {
+                rule.onAllNodes(matcher)[index].performClick()
+                rule.waitForIdle()
+                return
+            }
+            SystemClock.sleep(50)
+        }
+        throw AssertionError("Never found a steady place to tap: ${matcher.description}")
     }
 
     /** Opens a dropdown by its label and chooses an option containing [option]. */
     protected fun pick(label: String, option: String, index: Int = 0) {
-        reveal(hasText(label) and hasClickAction() and isField, index)
-        val field = rule.onAllNodes(hasText(label) and hasClickAction() and isField)[index]
-        field.performClick()
+        tap(hasText(label) and hasClickAction() and isField, index)
         val item = hasText(option, substring = true) and hasClickAction() and !isField and hasAnyAncestor(isPopup())
         rule.waitUntil(8_000) { rule.onAllNodes(item).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(item).onFirst().performScrollTo().performClick()
-        rule.waitForIdle()
+        rule.onAllNodes(item).onFirst().performScrollTo()
+        tap(item)
     }
 
     /** Chooses a day of the month already showing in the Material date picker. */
     protected fun pickDay(label: String, date: LocalDate) {
-        reveal(hasText(label) and isField)
-        val field = rule.onAllNodes(hasText(label) and isField).onFirst()
-        field.performClick()
+        tap(hasText(label) and isField)
         val day = hasText(DateTimeFormatter.ofPattern("MMMM d, yyyy", Locale.ENGLISH).format(date), substring = true) and hasClickAction()
         rule.waitUntil(8_000) { rule.onAllNodes(day).fetchSemanticsNodes().isNotEmpty() }
-        rule.onAllNodes(day).onFirst().performClick()
-        rule.onNodeWithText("OK").performClick()
-        rule.waitForIdle()
+        tap(day)
+        tap(hasText("OK") and hasClickAction())
     }
 
     /** Presses the form's save button and waits for it to close, which only happens after the write commits. */

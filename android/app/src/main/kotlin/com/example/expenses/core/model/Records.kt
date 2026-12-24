@@ -165,6 +165,9 @@ data class LedgerEvent(
 ) {
     val money get() = Money(amountMinor, currency)
     val isPosted get() = status == TransactionStatus.POSTED
+
+    /** Posted or still pending, but not failed or cancelled. */
+    val isLive get() = isPosted || status == TransactionStatus.PENDING
     val isArchived get() = archivedAt != null
 
     /** The date used for periods: posting date when posted, otherwise the transaction date. */

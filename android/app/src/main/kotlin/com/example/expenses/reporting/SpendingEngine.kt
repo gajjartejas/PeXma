@@ -1,5 +1,6 @@
 package com.example.expenses.reporting
 
+import com.example.expenses.core.model.RecurringExpense
 import com.example.expenses.core.model.Budget
 import com.example.expenses.core.model.BudgetPeriod
 import com.example.expenses.core.model.EntryDirection
@@ -518,6 +519,21 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
 
     // ---------------------------------------------------------------------------------------------
     // Conversions
+
+    /**
+     * Payments recorded for a schedule. Each payment is an expense of its own, so they are recognised by the title and
+     * merchant they share with the schedule's template. The web app uses the same rule.
+     */
+    fun paymentsFor(schedule: RecurringExpense): List<LedgerEvent> {
+        val template = snapshot.expenseById[schedule.expenseId]
+        return snapshot.events.filter { event ->
+            val expense = event.expenseId?.let { snapshot.expenseById[it] }
+            event.type == TransactionType.PURCHASE && event.isLive && expense != null && (
+                expense.id == schedule.expenseId ||
+                    template != null && expense.platformId == template.platformId && expense.title.trim().equals(template.title.trim(), ignoreCase = true)
+                )
+        }.sortedByDescending { it.effectiveInstant }
+    }
 
     /** Every currency that totals are reported in: the reporting currency, then those of active budgets. */
     fun valuationCurrencies(): List<String> =

@@ -51,10 +51,6 @@ import java.time.ZoneId
  * Read-only calculations here mirror the ledger writer's rules so forms can explain a limit before saving.
  */
 
-/** Pending and posted events still count; failed and cancelled ones do not. */
-internal val LedgerEvent.isLive: Boolean
-    get() = status != TransactionStatus.CANCELLED && status != TransactionStatus.FAILED
-
 /** A purchase's display name: its expense title, else the bank description. */
 internal fun LedgerSnapshot.purchaseTitle(event: LedgerEvent): String =
     effectiveExpense(event)?.title ?: event.description ?: event.type.label
