@@ -124,7 +124,8 @@ export const text = (body: string): string =>
 /** The values a browser would send for the form with this action. */
 export function formFields(body: string, action: string): Record<string, string[]> {
   const form = [...body.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/g)].find(
-    (match) => decode(/action="([^"]*)"/.exec(match[1] ?? '')?.[1] ?? '').split('?')[0] === action,
+    (match) =>
+      /method="post"/.test(match[1] ?? '') && decode(/action="([^"]*)"/.exec(match[1] ?? '')?.[1] ?? '').split('?')[0] === action,
   );
   if (!form) throw new Error(`No form posts to ${action}`);
   const fields: Record<string, string[]> = {};
@@ -135,9 +136,8 @@ export function formFields(body: string, action: string): Record<string, string[
     const match = new RegExp(`\\s${name}(?:="([^"]*)")?(?=[\\s>])`).exec(tag);
     return match ? decode(match[1] ?? '') : undefined;
   };
-  for (const [tag, kind, inner] of (form[2] ?? '').matchAll(
-    /<(input|textarea|select)\b[^>]*>(?:([\s\S]*?)<\/(?:textarea|select)>)?/g,
-  )) {
+  const controls = /<input\b[^>]*>|<(textarea|select)\b[^>]*>([\s\S]*?)<\/\1>/g;
+  for (const [tag, kind, inner] of (form[2] ?? '').matchAll(controls)) {
     const open = tag.slice(0, tag.indexOf('>') + 1);
     const name = attribute(open, 'name');
     if (name === undefined || attribute(open, 'disabled') !== undefined) continue;

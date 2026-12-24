@@ -181,5 +181,5 @@ ${bars.map((bar, index) => {
 }
 
 export const sourceName = (source: M.SourceRow | undefined): string =>
-  source ? (source.masked_number ? `${source.name} ·· ${source.masked_number}` : source.name) : 'Account';
+  source ? (source.masked_number ? `${source.name} ··\u00A0${source.masked_number}` : source.name) : 'Account';
 export const balanceLabel = (source: M.SourceRow): string => (source.balance_kind === 'LIABILITY' ? 'Amount owed' : 'Balance');

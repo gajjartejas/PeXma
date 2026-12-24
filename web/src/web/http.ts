@@ -1,9 +1,11 @@
 import { rm } from 'node:fs/promises';
-import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import type { Request, RequestHandler, Response, Router } from 'express';
 import multer from 'multer';
 import { SESSION_DAYS, type Session, sameSecret } from '../auth/store.js';
 import type { Context } from '../context.js';
 import { LedgerError } from '../ledger/core.js';
+import { type Filter, QUICK, type Quick } from '../reporting/engine.js';
+import { type DateRange, isDate, localDate, monthOf, now } from '../time.js';
 import type { Html } from '../views/html.js';
 import type { Assets, View } from '../views/layout.js';
 import { Fields } from './fields.js';
@@ -47,6 +49,7 @@ export class Web {
   ) {
     this.upload = multer({
       dest: context.paths.temp,
+      defParamCharset: 'utf8',
       limits: { fileSize: context.config.maxUploadBytes, files: 10, fields: 500, fieldSize: 100_000 },
     }).any();
   }
@@ -109,13 +112,24 @@ export class Web {
     const flash = cookie(req, 'flash') ?? null;
     if (flash !== null) res.clearCookie('flash', { path: '/' });
     const theme = cookie(req, 'theme');
+    const engine = this.context.engine();
+    const today = localDate(now(), engine.zone);
     return {
-      engine: this.context.engine(),
+      engine,
       csrf: this.session(req).csrf,
       theme: theme === 'light' || theme === 'dark' ? theme : 'system',
       flash,
       assets: this.assets,
+      today,
+      range: readRange(cookie(req, 'range')) ?? monthOf(today),
+      filter: readFilter(cookie(req, 'filter')),
     };
+  }
+
+  /** Remembers the range or filters for this browser, until it closes. */
+  remember(res: Response, change: { readonly range?: DateRange; readonly filter?: Filter }): void {
+    if (change.range) this.setCookie(res, 'range', `${change.range.from}..${change.range.to}`, null);
+    if (change.filter) this.setCookie(res, 'filter', writeFilter(change.filter), null);
   }
 
   /** Registers a page. */
@@ -233,4 +247,21 @@ export const query = (req: Request, name: string): string => {
 /** Only paths on this site, so a link cannot send someone elsewhere after signing in. */
 export const localPath = (path: string, fallback = '/'): string => (/^\/(?![/\\])[^\\]*$/.test(path) ? path : fallback);
 
-export type { NextFunction };
+function readRange(text: string | undefined): DateRange | null {
+  const [from = '', to = ''] = (text ?? '').split('..');
+  return isDate(from) && isDate(to) && from <= to ? { from, to } : null;
+}
+
+const writeFilter = (filter: Filter): string =>
+  [filter.quick, ...[filter.categories, filter.accounts, filter.methods].map((ids) => [...ids].slice(0, 25).join('.'))].join('|');
+
+function readFilter(text: string | undefined): Filter {
+  const [quick = 'all', ...sets] = (text ?? '').split('|');
+  const [categories, accounts, methods] = [0, 1, 2].map((index) => new Set((sets[index] ?? '').split('.').filter(Boolean)));
+  return {
+    quick: Object.hasOwn(QUICK, quick) ? (quick as Quick) : 'all',
+    categories: categories ?? new Set(),
+    accounts: accounts ?? new Set(),
+    methods: methods ?? new Set(),
+  };
+}

@@ -1,4 +1,5 @@
-import type { Engine } from '../reporting/engine.js';
+import type { Engine, Filter } from '../reporting/engine.js';
+import type { DateRange, LocalDate } from '../time.js';
 import { attrs, type Content, type Html, html } from './html.js';
 import { type Icon, icon } from './icons.js';
 import { banner } from './ui.js';
@@ -15,6 +16,10 @@ export interface View {
   readonly theme: 'system' | 'light' | 'dark';
   readonly flash: string | null;
   readonly assets: Assets;
+  /** The From/To range and filters shared by Home, Expenses and Analytics, remembered per browser. */
+  readonly range: DateRange;
+  readonly filter: Filter;
+  readonly today: LocalDate;
 }
 
 const TABS = [
@@ -37,11 +42,11 @@ export interface Page {
   readonly body: Content;
 }
 
-const shell = (assets: Assets, theme: View['theme'], title: string, body: Content, tabs = false): Html => html`<!doctype html>
+const shell = (assets: Assets, theme: View['theme'], title: string, body: Content, kind = ''): Html => html`<!doctype html>
 <html lang="en"${attrs({ 'data-theme': theme === 'system' ? null : theme })}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${title} · My Expenses</title><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="${assets.css}"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><script src="${assets.js}" defer></script></head>
-<body class="${tabs ? 'tabs' : ''}">${body}</body></html>`;
+<body class="${kind}">${body}</body></html>`;
 
 export function page(view: View, options: Page): Html {
   return shell(
@@ -54,7 +59,7 @@ export function page(view: View, options: Page): Html {
 <header class="title"><h1>${options.title}</h1>${options.context && html`<p class="context">${options.context}</p>`}</header>
 <div class="stack">${view.flash && banner(view.flash, 'done')}${options.body}</div></main>
 ${options.fab && html`<a class="fab" href="${options.fab[0]}">${icon('add')}${options.fab[1]}</a>`}`,
-    true,
+    options.tab ? 'rail tabs' : 'rail',
   );
 }
 

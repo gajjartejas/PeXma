@@ -56,7 +56,7 @@ export class Fields implements Values {
 
   /** The same form with some values replaced, for redrawing it. */
   with(changes: Initial): Fields {
-    return new Fields(new Map([...this.values, ...Fields.from(changes).values]));
+    return new Fields(new Map([...this.values, ...Fields.from(changes).values]), this.error);
   }
 
   has(name: string, value: string): boolean {
