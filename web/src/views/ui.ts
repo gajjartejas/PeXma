@@ -9,6 +9,8 @@ export const money = (minor: number, currency: string, sign?: SignStyle): string
 
 export const section = (title: string, end: Content = null): Html => html`<div class="section"><h2>${title}</h2>${end}</div>`;
 export const group = (...rows: readonly Content[]): Html => html`<div class="group">${rows}</div>`;
+export const iconOf = icon;
+export const currencyMark = (code: string): string => currencySymbol(code);
 export const link = (href: string, text: string): Html => html`<a href="${href}">${text}</a>`;
 
 export interface RowOptions {

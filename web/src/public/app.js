@@ -1,72 +1,76 @@
 // Everything works without this script. It saves a page load when a form changes shape, and blocks double sends.
 (() => {
-  const form = (el) => el.closest('form');
+  const main = () => document.querySelector('main');
+  const named = (root, name) => root.querySelector(`[name="${CSS.escape(name)}"]`);
+  const isText = (field) => field.name && !['file', 'hidden', 'radio', 'checkbox', 'submit'].includes(field.type);
 
-  /** Asks the server to redraw the form with what has been typed so far. Nothing is saved. */
-  async function redraw(f, action) {
-    const main = document.querySelector('main');
-    const data = new URLSearchParams();
-    for (const [name, value] of new FormData(f)) if (typeof value === 'string') data.append(name, value);
-    data.set('action', action);
-    main.setAttribute('aria-busy', 'true');
-    try {
-      const response = await fetch(f.action, { method: 'POST', body: data, headers: { accept: 'text/html' } });
-      if (response.redirected || !response.headers.get('content-type')?.includes('html')) return f.submit();
-      const next = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('main');
-      const files = [...f.querySelectorAll('input[type=file]')];
-      // Keep what was typed while the answer was on its way.
-      for (const field of f.elements) {
-        if (
-          !field.name ||
-          field.type === 'file' ||
-          field.type === 'hidden' ||
-          field.type === 'radio' ||
-          field.type === 'checkbox'
-        )
-          continue;
-        const now = next.querySelector(`[name="${CSS.escape(field.name)}"]`);
-        if (now && data.get(field.name) !== field.value) now.value = field.value;
-      }
-      const { name: focus, selectionStart, selectionEnd } = document.activeElement ?? {};
-      main.replaceChildren(...next.childNodes);
-      for (const old of files) document.querySelector(`input[type=file][name="${old.name}"]`)?.replaceWith(old);
-      if (focus) document.querySelector(`main [name="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
-      if (selectionStart != null)
-        try {
-          document.activeElement.setSelectionRange(selectionStart, selectionEnd);
-        } catch {
-          /* Not a text field. */
-        }
-    } finally {
-      main.removeAttribute('aria-busy');
-    }
+  /** Sends the form the ordinary way, as if this script did not exist. */
+  function sendNormally(form, action) {
+    const field = Object.assign(document.createElement('input'), { type: 'hidden', name: 'action', value: action });
+    form.append(field);
+    HTMLFormElement.prototype.submit.call(form);
   }
 
-  document.addEventListener('change', (event) => {
-    if (event.target.matches('[data-redraw]')) redraw(form(event.target), 'refresh');
-    if (event.target.matches('[data-submit]')) form(event.target).requestSubmit();
+  /** Asks the server to redraw the form with what has been typed so far. Nothing is saved. */
+  async function redraw(form, action) {
+    const data = new URLSearchParams();
+    for (const [name, value] of new FormData(form)) if (typeof value === 'string') data.append(name, value);
+    data.set('action', action);
+    main().setAttribute('aria-busy', 'true');
+    let next;
+    try {
+      // A button named "action" hides form.action, so read the attribute.
+      const response = await fetch(form.getAttribute('action'), { method: 'POST', body: data });
+      const page =
+        response.ok && !response.redirected ? new DOMParser().parseFromString(await response.text(), 'text/html') : null;
+      next = page?.querySelector('main');
+    } catch {
+      next = null;
+    }
+    if (!next) return sendNormally(form, action);
+
+    // Keep what was typed while the answer was on its way, and the chosen files.
+    for (const field of form.elements) {
+      const fresh = isText(field) && named(next, field.name);
+      if (fresh && data.get(field.name) !== field.value) fresh.value = field.value;
+    }
+    const files = [...form.querySelectorAll('input[type=file]')];
+    const { name: focus, selectionStart, selectionEnd } = document.activeElement;
+    const open = [...form.querySelectorAll('details')].map((details) => details.open);
+    main().replaceChildren(...next.childNodes);
+    main().removeAttribute('aria-busy');
+    for (const old of files) named(main(), old.name)?.replaceWith(old);
+    if (action === 'refresh') {
+      for (const [index, details] of main().querySelectorAll('form details').entries())
+        details.open = open[index] ?? details.open;
+    }
+    const again = focus && named(main(), focus);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (selectionStart != null && 'setSelectionRange' in again) again.setSelectionRange(selectionStart, selectionEnd);
+  }
+
+  document.addEventListener('change', ({ target }) => {
+    if (target.matches('[data-redraw]')) redraw(target.closest('form'), 'refresh');
+    if (target.matches('[data-submit]')) target.closest('form').requestSubmit();
   });
 
   document.addEventListener('submit', (event) => {
-    const f = event.target;
+    const form = event.target;
     const button = event.submitter;
-    if (button?.name === 'action' && button.dataset.redraw !== undefined) {
+    if (button?.name === 'action' && 'redraw' in button.dataset) {
       event.preventDefault();
-      redraw(f, button.value);
-      return;
-    }
-    if (f.dataset.confirm && !confirm(f.dataset.confirm)) {
+      redraw(form, button.value);
+    } else if (form.dataset.confirm && !confirm(form.dataset.confirm)) {
       event.preventDefault();
-      return;
+    } else if (form.getAttribute('method') === 'post') {
+      if (form.dataset.sent) event.preventDefault();
+      form.dataset.sent = '1';
     }
-    if (f.method === 'post')
-      setTimeout(() => {
-        for (const b of f.querySelectorAll('button')) b.disabled = true;
-      });
   });
 
-  // Coming back with the Back button must not leave buttons disabled.
+  // Coming back with the Back button must not leave a form blocked.
   addEventListener('pageshow', () => {
-    for (const b of document.querySelectorAll('button:disabled:not([data-off])')) b.disabled = false;
+    for (const form of document.querySelectorAll('form[data-sent]')) delete form.dataset.sent;
   });
 })();

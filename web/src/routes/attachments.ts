@@ -91,7 +91,12 @@ export function attachmentRoutes(web: Web, router: Router): void {
                 ui.buttonLink(`${url}?download=1`, 'Download', 'primary', 'download'),
               )
             : file.mime_type === 'application/pdf'
-              ? html`<iframe class="preview" src="${url}" title="${file.file_name}"></iframe>`
+              ? ui.empty(
+                  'file',
+                  'PDF document',
+                  'It opens in your browser’s own viewer.',
+                  html`<a class="button" href="${url}" target="_blank" rel="noopener">Open PDF</a>`,
+                )
               : html`<img class="preview" src="${url}" alt="${file.file_name}">`
       }
 ${ui.section('Details')}${ui.details(
@@ -120,7 +125,7 @@ ${owners
     // Uploaded content is never trusted: it cannot run scripts, and unknown types are only ever downloaded.
     res.set({
       // Browsers refuse to show a PDF in a sandbox. Their PDF viewers already keep it apart from this site.
-      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'${file.mime_type === 'application/pdf' ? '' : '; sandbox'}`,
+      'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'${file.mime_type === 'application/pdf' ? '' : '; sandbox'}`,
       'Cache-Control': 'private, max-age=86400, immutable',
       'Content-Type': inline ? file.mime_type : 'application/octet-stream',
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.file_name)}`,

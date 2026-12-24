@@ -3,8 +3,12 @@ import type { Web } from '../web/http.js';
 import { accountRoutes } from './accounts.js';
 import { attachmentRoutes } from './attachments.js';
 import { expenseRoutes } from './expenses.js';
+import { historyRoutes } from './history.js';
 import { homeRoutes } from './home.js';
+import { libraryRoutes } from './library.js';
+import { analyticsRoutes, budgetRoutes, recurringRoutes } from './planning.js';
 import { purchaseRoutes } from './purchase.js';
+import { settingsRoutes } from './settings.js';
 import { transactionRoutes } from './transactions.js';
 
 export function pages(web: Web): Router {
@@ -15,5 +19,11 @@ export function pages(web: Web): Router {
   accountRoutes(web, router);
   transactionRoutes(web, router);
   attachmentRoutes(web, router);
+  analyticsRoutes(web, router);
+  budgetRoutes(web, router);
+  recurringRoutes(web, router);
+  libraryRoutes(web, router);
+  historyRoutes(web, router);
+  settingsRoutes(web, router);
   return router;
 }

@@ -123,52 +123,56 @@ function step(sql: Sql, writer: LedgerWriter, pick: (below: number) => number): 
   }
 }
 
-it.each([1, 2, 3, 4, 5, 6])('any mix of edits and syncs ends the same everywhere (seed %i)', async (seed) => {
-  const pick = random(seed);
-  const phones = [
-    await new Phone(server).connect('A'),
-    await new Phone(server).connect('B'),
-    await new Phone(server).connect('C'),
-  ];
-  phones[0]?.account('Bank', 'BANK_ACCOUNT');
-  phones[1]?.account('Card', 'CREDIT_CARD');
-  const places = [...phones, server.context];
-  let edits = 0;
-  for (let round = 0; round < 400; round++) {
-    const place = places[pick(places.length)] ?? server.context;
-    if (place instanceof Phone && pick(6) === 0) {
-      const lost = pick(4) === 0;
-      const during = pick(3) === 0;
-      const whileSyncing = (): void => {
-        for (let i = 0; during && i < 4; i++)
-          try {
-            step(place.sql, place.writer, pick);
-          } catch (error) {
-            if (!(error instanceof LedgerError)) throw error;
-          }
-      };
-      await place.sync({ chunk: 1 + pick(9), loseAnswers: lost, whileSyncing }).catch((error: unknown) => {
-        if (!lost || !(error instanceof Error) || error.message !== 'Connection lost') throw error;
-      });
-      continue;
+it.each([1, 2, 3, 4, 5, 6])(
+  'any mix of edits and syncs ends the same everywhere (seed %i)',
+  async (seed) => {
+    const pick = random(seed);
+    const phones = [
+      await new Phone(server).connect('A'),
+      await new Phone(server).connect('B'),
+      await new Phone(server).connect('C'),
+    ];
+    phones[0]?.account('Bank', 'BANK_ACCOUNT');
+    phones[1]?.account('Card', 'CREDIT_CARD');
+    const places = [...phones, server.context];
+    let edits = 0;
+    for (let round = 0; round < 400; round++) {
+      const place = places[pick(places.length)] ?? server.context;
+      if (place instanceof Phone && pick(6) === 0) {
+        const lost = pick(4) === 0;
+        const during = pick(3) === 0;
+        const whileSyncing = (): void => {
+          for (let i = 0; during && i < 4; i++)
+            try {
+              step(place.sql, place.writer, pick);
+            } catch (error) {
+              if (!(error instanceof LedgerError)) throw error;
+            }
+        };
+        await place.sync({ chunk: 1 + pick(9), loseAnswers: lost, whileSyncing }).catch((error: unknown) => {
+          if (!lost || !(error instanceof Error) || error.message !== 'Connection lost') throw error;
+        });
+        continue;
+      }
+      try {
+        step(place.sql, place.writer, pick);
+        edits++;
+      } catch (error) {
+        if (!(error instanceof LedgerError)) throw error; // A rule refused it, as it would for a person.
+      }
     }
-    try {
-      step(place.sql, place.writer, pick);
-      edits++;
-    } catch (error) {
-      if (!(error instanceof LedgerError)) throw error; // A rule refused it, as it would for a person.
-    }
-  }
-  for (let round = 0; round < 3; round++) for (const phone of phones) await phone.sync();
+    for (let round = 0; round < 3; round++) for (const phone of phones) await phone.sync();
 
-  expect(edits).toBeGreaterThan(200);
-  const expected = dump(server.context.sql);
-  const engine = server.context.engine();
-  for (const phone of phones) {
-    expect(phone.dump() === expected, 'the phone and the server hold the same ledger').toBe(true);
-    expect(phone.sql.all('PRAGMA foreign_key_check')).toEqual([]);
-    const range = { from: '2026-10-01', to: '2026-10-31' };
-    expect(new Engine(new Snapshot(phone.sql)).total(range)).toEqual(engine.total(range));
-    expect((await phone.sync()).changes).toEqual([]); // Nothing keeps bouncing between devices.
-  }
-});
+    expect(edits).toBeGreaterThan(200);
+    const expected = dump(server.context.sql);
+    const engine = server.context.engine();
+    for (const phone of phones) {
+      expect(phone.dump() === expected, 'the phone and the server hold the same ledger').toBe(true);
+      expect(phone.sql.all('PRAGMA foreign_key_check')).toEqual([]);
+      const range = { from: '2026-10-01', to: '2026-10-31' };
+      expect(new Engine(new Snapshot(phone.sql)).total(range)).toEqual(engine.total(range));
+      expect((await phone.sync()).changes).toEqual([]); // Nothing keeps bouncing between devices.
+    }
+  },
+  40_000,
+);

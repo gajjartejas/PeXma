@@ -41,15 +41,15 @@ export function createApp(context: Context): Express {
           scriptSrc: ["'self'"],
           imgSrc: ["'self'", 'blob:'],
           connectSrc: ["'self'"],
-          frameSrc: ["'self'"],
           manifestSrc: ["'self'"],
           formAction: ["'self'"],
           baseUri: ["'none'"],
-          frameAncestors: ["'self'"],
+          frameAncestors: ["'none'"],
         },
       },
       strictTransportSecurity: config.secure ? { maxAge: 31_536_000 } : false,
       referrerPolicy: { policy: 'same-origin' },
+      frameguard: { action: 'deny' },
     }),
   );
 

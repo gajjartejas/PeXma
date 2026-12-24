@@ -481,6 +481,23 @@ export class Engine {
     };
   }
 
+  /**
+   * Payments recorded for a schedule. Each payment is an expense of its own, so they are recognised by the title and
+   * merchant they share with the schedule's template.
+   */
+  paymentsFor(schedule: M.RecurringRow): M.Tx[] {
+    const template = this.data.expense.get(schedule.expense_id);
+    const same = (expense: M.Expense | undefined): boolean =>
+      expense !== undefined &&
+      template !== undefined &&
+      expense.title.trim().toLowerCase() === template.title.trim().toLowerCase() &&
+      expense.platform_id === template.platform_id;
+    return this.data.events
+      .filter((event) => event.type === 'PURCHASE' && isLive(event) && event.expense_id !== null)
+      .filter((event) => event.expense_id === schedule.expense_id || same(this.data.expense.get(event.expense_id ?? '')))
+      .sort(newest);
+  }
+
   /** The reporting currency, then those of active budgets. */
   valuationCurrencies(): string[] {
     return [
