@@ -1,18 +1,23 @@
 package com.example.expenses.data
 
+import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
+import com.example.expenses.core.model.AttachmentRecord
 import com.example.expenses.core.model.AttachmentType
 import com.example.expenses.ledger.DraftAttachment
 import com.example.expenses.ledger.IdGenerator
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.MessageDigest
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Stores receipts and photos as files in app-private storage. The database keeps only metadata and the
@@ -57,6 +62,28 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
             id = id, fileName = displayName, localPath = relative, mimeType = mime, type = type, sizeBytes = size,
             checksum = digest.digest().joinToString("") { "%02x".format(it) }, thumbnailPath = thumbnail,
         )
+    }
+
+    /** Hands other apps one file, read-only and only while they use it. The rest of the app's storage stays closed to them. */
+    private fun sharedUri(context: Context, record: AttachmentRecord): Uri =
+        FileProvider.getUriForFile(context, "${context.packageName}.files", file(record.localPath), record.fileName)
+
+    /** Opens a file in another app. Returns false when no app on the phone can show this type. */
+    fun open(context: Context, record: AttachmentRecord): Boolean {
+        val intent = Intent(Intent.ACTION_VIEW).setDataAndType(sharedUri(context, record), record.mimeType).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    fun share(context: Context, record: AttachmentRecord) {
+        val uri = sharedUri(context, record)
+        val intent = Intent(Intent.ACTION_SEND).setType(record.mimeType).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = ClipData.newRawUri(record.fileName, uri) // Extends the permission to the app picked from the chooser.
+        context.startActivity(Intent.createChooser(intent, record.fileName))
     }
 
     fun makeThumbnail(source: File, id: String): String? = runCatching {

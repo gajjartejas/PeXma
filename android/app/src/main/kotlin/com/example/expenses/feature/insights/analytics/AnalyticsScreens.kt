@@ -127,8 +127,7 @@ fun AnalyticsScreen(nav: NavController) {
                 ChartBar(
                     label = weekLabel(w.range),
                     value = w.total.netMinor,
-                    valueText = compactMoney(w.total.netMinor, currency),
-                    note = if (w.total.isIncomplete) "Incomplete" else null,
+                    valueText = compactMoney(w.total.netMinor, currency) + if (w.total.isIncomplete) "*" else "",
                 )
             }
             val description = "Net spending by week. " + weeks.joinToString("; ") { w ->
@@ -137,6 +136,12 @@ fun AnalyticsScreen(nav: NavController) {
             RowGroup {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SignedBarChart(bars, description)
+                    if (weeks.any { it.total.isIncomplete }) {
+                        Text(
+                            "* Incomplete: a posting that week has no value in $currency yet.",
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (weeks.any { it.total.netMinor < 0 }) {
                         Text(
                             "Bars below the line are weeks where cashback and refunds exceeded charges.",

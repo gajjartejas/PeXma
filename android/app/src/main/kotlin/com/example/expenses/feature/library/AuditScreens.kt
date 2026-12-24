@@ -49,7 +49,6 @@ import com.example.expenses.core.model.TransactionStatus
 import com.example.expenses.core.model.TransactionType
 import com.example.expenses.core.money.MoneyFormatter
 import com.example.expenses.core.time.LedgerDates
-import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.IconBadge
@@ -57,11 +56,15 @@ import com.example.expenses.core.ui.components.InfoBanner
 import com.example.expenses.core.ui.components.LedgerScaffold
 import com.example.expenses.core.ui.components.Loading
 import com.example.expenses.core.ui.components.RowGroup
+import com.example.expenses.core.ui.components.ScrollingChips
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.data.LedgerSnapshot
 import com.example.expenses.feature.common.rememberEngine
 import com.example.expenses.feature.common.rememberSettings
 import com.example.expenses.navigation.AuditHistoryRoute
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -70,9 +73,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.longOrNull
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
 
 internal fun entityLabel(type: String): String = when (type) {
     EntityType.EXPENSE -> "Expense"
@@ -380,7 +380,7 @@ fun AuditHistoryScreen(nav: NavController, entityType: String?, entityId: String
         }
         if (!single && types.size > 1) {
             item(key = "filter") {
-                ChoiceChips(
+                ScrollingChips(
                     options = listOf<String?>(null) + types,
                     selected = setOf(typeFilter),
                     label = { it?.let(::entityLabel) ?: "All records" },

@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -35,10 +36,13 @@ import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.DialogNavigator
 import androidx.test.platform.app.InstrumentationRegistry
 import com.example.expenses.core.time.DateRange
+import com.example.expenses.core.ui.components.VALUE_FIELD_TAG
 import com.example.expenses.core.ui.theme.ExpensesTheme
 import com.example.expenses.core.ui.theme.ThemeMode
 import com.example.expenses.data.ExampleLedger
-import com.example.expenses.navigation.ExpensesNavigation
+import com.example.expenses.core.model.EntityType
+import com.example.expenses.core.model.TransactionType
+import com.example.expenses.navigation.*
 import com.example.expenses.reporting.ActivityFilter
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -152,7 +156,7 @@ abstract class LedgerUiTest {
      * Taps a node once it has stopped moving. The keyboard and menus slide in after the app reports itself idle, and a
      * tap aimed at where a button was a moment ago lands on something else.
      */
-    private fun tap(matcher: SemanticsMatcher, index: Int = 0) {
+    protected fun tap(matcher: SemanticsMatcher, index: Int = 0) {
         val typing = rule.onAllNodes(isField and isFocused()).fetchSemanticsNodes().isNotEmpty()
         val needed = if (typing) 6 else 2
         var last: Any? = null
@@ -232,10 +236,11 @@ abstract class LedgerUiTest {
 
     /** True once some field holds exactly [text]. */
     protected fun fieldHolds(text: String): Boolean = rule.onAllNodes(
-        SemanticsMatcher("field holds $text") { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text },
+        SemanticsMatcher("field holds $text") { it.config.getOrNull(SemanticsProperties.EditableText)?.text == text } or (hasTestTag(VALUE_FIELD_TAG) and hasText(text)),
     ).fetchSemanticsNodes().isNotEmpty()
 
-    private val isField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText)
+    /** A text field, or a field that shows a chosen value and opens a menu or date picker. */
+    private val isField = SemanticsMatcher.keyIsDefined(SemanticsProperties.EditableText) or hasTestTag(VALUE_FIELD_TAG)
 
     /** Saves a half-size device screenshot to the app's external files, for checking against SCREENS.md. */
     protected fun shot(name: String) {
@@ -245,5 +250,45 @@ abstract class LedgerUiTest {
         val bitmap = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
         val half = Bitmap.createScaledBitmap(bitmap.copy(Bitmap.Config.ARGB_8888, false), bitmap.width / 2, bitmap.height / 2, true)
         File(dir, "$name.jpg").outputStream().use { half.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+    }
+
+    /** Every route in SCREENS.md, plus Settings and Sync, opened on the example ledger. */
+    protected fun routes(): List<Pair<String, Any>> {
+        val s = container.engine.value!!.snapshot
+        val purchase = ExampleLedger.AMAZON_PURCHASE
+        val expense = ExampleLedger.AMAZON_EXPENSE
+        val cashback = s.events.first { it.type == TransactionType.CASHBACK }.id
+        val card = s.sources.first { it.name == "ICICI Amazon Pay" }.id
+        val bank = s.sources.first { it.name == "HDFC Savings" }.id
+        val domain = s.events.first { it.currency == "USD" }.id
+        val mouse = s.items.first { it.name == "Wireless mouse" }.id
+        val shopping = s.categories.first { it.name == "Shopping" }.id
+        val electronics = s.categories.first { it.name == "Electronics" }.id
+        val amazon = s.platforms.first { it.name == "Amazon" }.id
+        return listOf(
+            "01-my-expenses" to HomeRoute, "02-date-range" to DateRangeRoute, "03-expenses" to ExpensesRoute,
+            "04-search" to SearchRoute, "05-filter" to FilterRoute, "07-analytics" to AnalyticsRoute,
+            "08-category-analytics" to CategoryAnalyticsRoute(shopping), "09-method-analytics" to MethodAnalyticsRoute,
+            "10-add-expense" to AddExpenseGraph(), "12-item-catalog" to ItemCatalogRoute, "13-item-details" to CatalogItemRoute(mouse),
+            "14-edit-item" to EditCatalogItemRoute(mouse), "16-expense-details" to ExpenseDetailsRoute(expense),
+            "17-edit-expense" to EditExpenseRoute(expense), "18-split-categories" to SplitCategoriesRoute(purchase),
+            "19-correct-payment" to CorrectPaymentRoute(purchase), "20-archive-expense" to ArchiveExpenseRoute(expense),
+            "21-archived" to ArchivedExpensesRoute, "22-payment-sources" to AccountsRoute, "23-add-source" to AddSourceRoute(),
+            "24-add-card" to AddSourceRoute("CREDIT_CARD"), "25-account-details" to AccountDetailsRoute(card),
+            "26-edit-source" to EditSourceRoute(card), "27-methods" to PaymentMethodsRoute,
+            "28-edit-method" to EditMethodRoute(s.methods.first { it.name == "Google Pay UPI" }.id),
+            "29-record-transaction" to RecordTransactionRoute(bank), "30-transaction-details" to TransactionDetailsRoute(purchase),
+            "31-related" to RelatedTransactionsRoute(purchase), "32-link-cashback" to LinkCashbackRoute(cashbackId = cashback),
+            "33-record-cashback" to RecordCashbackRoute(purchase), "34-reverse-cashback" to ReverseCashbackRoute(cashback),
+            "35-record-refund" to RecordRefundRoute(purchase), "36-transfer" to TransferRoute(bank), "37-pay-card" to PayCardRoute(card),
+            "38-snapshots" to SnapshotsRoute(card), "39-record-snapshot" to RecordSnapshotRoute(card),
+            "40-budgets" to BudgetsRoute, "41-budget-details" to BudgetDetailsRoute(s.budgets.first().id),
+            "42-edit-budget" to EditBudgetRoute(s.budgets.first().id), "43-pending-conversions" to PendingConversionsRoute,
+            "44-save-equivalent" to SaveEquivalentRoute(domain), "45-recurring" to RecurringRoute,
+            "46-recurring-details" to RecurringDetailsRoute(s.recurring.first().id), "47-edit-recurrence" to EditRecurringRoute(s.recurring.first().id),
+            "48-categories" to CategoriesRoute, "49-edit-category" to EditCategoryRoute(electronics), "50-merchants" to MerchantsRoute,
+            "51-edit-merchant" to EditMerchantRoute(amazon), "52-attachments" to AttachmentsRoute("EXPENSE", expense),
+            "54-audit-history" to AuditHistoryRoute(EntityType.EXPENSE, expense), "55-more" to MoreRoute, "56-settings" to SettingsRoute, "57-sync" to SyncRoute,
+        )
     }
 }

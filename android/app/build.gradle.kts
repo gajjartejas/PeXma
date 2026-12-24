@@ -19,6 +19,10 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildTypes {
+        debug {
+            // -PsideBySide installs a second app with its own data, for testing on a phone that holds a real ledger.
+            if (providers.gradleProperty("sideBySide").isPresent) applicationIdSuffix = ".check"
+        }
         release {
             // Drops the unused part of the Material icon library and other dead code.
             isMinifyEnabled = true

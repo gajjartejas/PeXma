@@ -32,6 +32,7 @@ import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.ErrorBanner
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -44,6 +45,7 @@ import com.example.expenses.core.ui.components.PrimaryButton
 import com.example.expenses.core.ui.components.RowGroup
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SummaryFigure
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.feature.common.rememberEngine
 import com.example.expenses.feature.common.rememberSettings
@@ -74,7 +76,7 @@ private fun CashbackSummaryCard(engine: SpendingEngine, cashback: LedgerEvent, l
     val snapshot = engine.snapshot
     SummaryCard {
         Text(label, style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-        Text(MoneyFormatter.format(cashback.money, SignStyle.ALWAYS), style = MaterialTheme.typography.displaySmall, color = colors.credit)
+        FitText(MoneyFormatter.format(cashback.money, SignStyle.ALWAYS), MaterialTheme.typography.displaySmall, color = colors.credit)
         SummaryPair(
             "Received" to LedgerDates.day(localDay(cashback, engine.context.zone)),
             "Account" to snapshot.accountText(cashback),
@@ -402,7 +404,7 @@ fun ReverseCashbackScreen(nav: NavController, cashbackId: String) {
         val colors = LedgerTheme.colors
         SummaryCard {
             Text("Original reward", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-            Text(MoneyFormatter.format(cashback.money, SignStyle.ALWAYS), style = MaterialTheme.typography.displaySmall, color = colors.credit)
+            FitText(MoneyFormatter.format(cashback.money, SignStyle.ALWAYS), MaterialTheme.typography.displaySmall, color = colors.credit)
             SummaryPair(
                 "Received" to LedgerDates.day(localDay(cashback, zone)),
                 "Account" to snapshot.accountText(cashback),

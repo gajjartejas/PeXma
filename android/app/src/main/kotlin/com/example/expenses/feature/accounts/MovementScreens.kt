@@ -35,6 +35,7 @@ import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.ErrorBanner
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -47,6 +48,7 @@ import com.example.expenses.core.ui.components.PrimaryButton
 import com.example.expenses.core.ui.components.RowGroup
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SummaryFigure
 import com.example.expenses.core.ui.components.money
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.data.LedgerSnapshot
@@ -524,17 +526,12 @@ private fun PayCardForm(nav: NavController, snapshot: LedgerSnapshot, sources: L
         SectionHeader("Review")
         SummaryCard {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text("Amount owed now", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                    Text(money(owed, card.currency), style = MaterialTheme.typography.headlineSmall)
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(if (postingSel == PostingChoice.POSTED) "After payment" else "After posting", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                    Text(
-                        if (minor != null) money(owed + card.effectOf(EntryDirection.CREDIT, minor), card.currency) else "—",
-                        style = MaterialTheme.typography.headlineSmall,
-                    )
-                }
+                SummaryFigure("Amount owed now", money(owed, card.currency), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                SummaryFigure(
+                    if (postingSel == PostingChoice.POSTED) "After payment" else "After posting",
+                    if (minor != null) money(owed + card.effectOf(EntryDirection.CREDIT, minor), card.currency) else "—",
+                    Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall,
+                )
             }
             if (bank != null && minor != null) {
                 val before = snapshot.balanceOf(bank.id)

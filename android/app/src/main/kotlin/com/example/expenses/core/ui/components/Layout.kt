@@ -30,17 +30,20 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +53,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -62,12 +66,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.expenses.core.ui.theme.Dimens
 import com.example.expenses.core.ui.theme.LedgerTheme
+
+/** The short title in the top bar while scrolled. It may be cut off, because the page itself shows it in full. */
+const val COLLAPSED_TITLE_TAG = "collapsed-title"
 
 /**
  * The standard screen: app bar, a large screen title with a context line, then the content.
@@ -99,7 +109,7 @@ fun LedgerScaffold(
             TopAppBar(
                 title = {
                     AnimatedVisibility(scrolled, enter = fadeIn(), exit = fadeOut()) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(COLLAPSED_TITLE_TAG))
                     }
                 },
                 navigationIcon = { if (onBack != null) BackButton(onBack) },
@@ -159,7 +169,7 @@ fun FormScaffold(
             TopAppBar(
                 title = {
                     AnimatedVisibility(scrolled, enter = fadeIn(), exit = fadeOut()) {
-                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag(COLLAPSED_TITLE_TAG))
                     }
                 },
                 navigationIcon = { BackButton(onBack) },
@@ -261,6 +271,49 @@ fun DetailRow(label: String, value: String, modifier: Modifier = Modifier, value
             color = if (valueColor == Color.Unspecified) MaterialTheme.colorScheme.onSurface else valueColor,
             textAlign = androidx.compose.ui.text.style.TextAlign.End, modifier = Modifier.weight(1.3f),
         )
+    }
+}
+
+/** The floating button that adds a record. Material hides its text from screen readers, so the icon carries the name. */
+@Composable
+fun AddButton(text: String, onClick: () -> Unit, busy: Boolean = false) {
+    ExtendedFloatingActionButton(
+        onClick = onClick,
+        icon = {
+            if (busy) CircularProgressIndicator(Modifier.size(20.dp).semantics { contentDescription = text }, strokeWidth = 2.dp)
+            else Icon(Icons.Outlined.Add, contentDescription = text)
+        },
+        text = { Text(text) },
+    )
+}
+
+/** A row with a switch; the whole row toggles and reads as a switch to screen readers. */
+@Composable
+fun SwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        modifier.fillMaxWidth()
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        if (icon != null) IconBadge(icon, container = MaterialTheme.colorScheme.surfaceContainerHighest, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title, style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+            )
+            if (!subtitle.isNullOrBlank()) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

@@ -52,7 +52,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One bar of a signed chart: a value in minor units with its text label. */
-data class ChartBar(val label: String, val value: Long, val valueText: String, val note: String? = null)
+data class ChartBar(val label: String, val value: Long, val valueText: String)
 
 /**
  * A vertical bar chart drawn on a Canvas. Bars rise above a zero baseline for spending and fall below it for net
@@ -65,7 +65,7 @@ fun SignedBarChart(
     description: String,
     modifier: Modifier = Modifier,
     plotHeight: Dp = 150.dp,
-    minSlot: Dp = 60.dp,
+    minSlot: Dp = 50.dp,
 ) {
     if (bars.isEmpty()) return
     val positive = MaterialTheme.colorScheme.primary
@@ -121,9 +121,6 @@ fun SignedBarChart(
                             bar.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center, maxLines = 2,
                         )
-                        if (bar.note != null) {
-                            Text(bar.note, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, maxLines = 1)
-                        }
                     }
                 }
             }

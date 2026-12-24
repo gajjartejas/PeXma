@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
@@ -18,7 +17,6 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PostAdd
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -43,11 +41,13 @@ import com.example.expenses.core.model.enumOrNull
 import com.example.expenses.core.money.MoneyFormatter
 import com.example.expenses.core.money.SignStyle
 import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.ErrorBanner
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -115,11 +115,7 @@ fun AccountsScreen(nav: NavController) {
         title = "Payment sources",
         context = "${active.size} ${if (active.size == 1) "source" else "sources"} · posted balances",
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(AddSourceRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add source") },
-            )
+            AddButton("Add source", onClick = { nav.navigate(AddSourceRoute()) })
         },
     ) {
         item(key = "summary") { SourcesSummary(main, others) }
@@ -188,15 +184,15 @@ private fun SourcesSummary(main: CurrencyTotals, others: List<CurrencyTotals>) {
     val colors = LedgerTheme.colors
     SummaryCard {
         Text("Funds held · ${main.currency}", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-        Text(money(main.heldMinor, main.currency), style = MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
+        FitText(money(main.heldMinor, main.currency), MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)) {
                 Text("Amount owed", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                Text(money(main.owedMinor, main.currency), style = MaterialTheme.typography.bodyLarge)
+                FitText(money(main.owedMinor, main.currency), MaterialTheme.typography.bodyLarge)
             }
             Column(Modifier.weight(1f)) {
                 Text("Held minus owed", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                Text(money(main.heldMinor - main.owedMinor, main.currency), style = MaterialTheme.typography.bodyLarge)
+                FitText(money(main.heldMinor - main.owedMinor, main.currency), MaterialTheme.typography.bodyLarge)
             }
         }
         if (others.isNotEmpty()) {
@@ -315,18 +311,18 @@ fun AccountDetailsScreen(nav: NavController, sourceId: String) {
         item(key = "summary") {
             SummaryCard {
                 Text(source.balanceLabel, style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-                Text(money(balance, source.currency), style = MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
+                FitText(money(balance, source.currency), MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
                 Text("From the posted ledger", style = MaterialTheme.typography.bodySmall, color = colors.onSummarySurfaceVariant)
                 source.creditLimitMinor?.takeIf { source.isLiability }?.let { limit ->
                     val available = limit - balance
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         Column(Modifier.weight(1f)) {
                             Text(if (available >= 0) "Available credit" else "Over limit by", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                            Text(money(kotlin.math.abs(available), source.currency), style = MaterialTheme.typography.bodyLarge)
+                            FitText(money(kotlin.math.abs(available), source.currency), MaterialTheme.typography.bodyLarge)
                         }
                         Column(Modifier.weight(1f)) {
                             Text("Credit limit", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                            Text(money(limit, source.currency), style = MaterialTheme.typography.bodyLarge)
+                            FitText(money(limit, source.currency), MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
@@ -462,7 +458,7 @@ private fun EditSourceForm(nav: NavController, source: PaymentSource, snapshot: 
     ) {
         SummaryCard {
             Text(source.balanceLabel, style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-            Text(money(snapshot.balanceOf(source.id), source.currency), style = MaterialTheme.typography.headlineMedium, color = colors.onSummarySurface)
+            FitText(money(snapshot.balanceOf(source.id), source.currency), MaterialTheme.typography.headlineMedium, color = colors.onSummarySurface)
             Text(
                 "From the posted ledger. Record a transaction or adjustment to change it.",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSummarySurfaceVariant,

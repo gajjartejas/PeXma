@@ -27,6 +27,7 @@ import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -179,7 +180,7 @@ fun SaveEquivalentScreen(nav: NavController, transactionId: String, targetCurren
     ) {
         SummaryCard {
             Text("Original amount", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-            Text(MoneyFormatter.format(event.money), style = MaterialTheme.typography.displaySmall)
+            FitText(MoneyFormatter.format(event.money), MaterialTheme.typography.displaySmall)
             Text("${row.title} · ${event.currency}", style = MaterialTheme.typography.bodyMedium, color = colors.onSummarySurfaceVariant)
         }
         RowGroup {

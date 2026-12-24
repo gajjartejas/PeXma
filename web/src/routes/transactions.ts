@@ -597,7 +597,7 @@ ${ui.field(v, 'date', 'Date', { type: 'date', required: true })}${ui.banner('The
         body: form(
           view,
           `/purchases/${purchase.id}/split`,
-          html`${formError(v)}${rows(v).map((id, index) => html`<div class="item">${ui.hidden('row', id)}${ui.pair(ui.select(v, `category-${id}`, `Category ${index + 1}`, categoryOptions(engine, 'Not set', [v.text(`category-${id}`)])), ui.field(v, `amount-${id}`, 'Share', { currency, redraw: true }))}<div class="foot">${ui.redrawButton(`remove:${id}`, 'Remove', 'trash')}</div></div>`)}
+          html`${formError(v)}${rows(v).map((id, index) => html`<div class="item">${ui.hidden('row', id)}${ui.select(v, `category-${id}`, `Category ${index + 1}`, categoryOptions(engine, 'Not set', [v.text(`category-${id}`)]))}<div class="foot">${ui.field(v, `amount-${id}`, 'Share', { currency, redraw: true })}${ui.redrawButton(`remove:${id}`, 'Remove', 'trash')}</div></div>`)}
 <div class="between">${ui.redrawButton('add', 'Add category', 'add')}<output>${left === 0 ? html`<b class="credit">Shares match</b>` : html`<b class="negative">${formatMoney(left, currency)}</b> left to assign`}</output></div>
 ${ui.banner('Linked cashback, refunds and corrections follow the same proportions.')}${ui.actions(ui.submit('Save split'))}`,
         ),

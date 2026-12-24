@@ -1,11 +1,19 @@
 package com.example.expenses.ledger
 
+import com.example.expenses.TestLedger
 import com.example.expenses.core.time.DateRange
 import com.example.expenses.data.ExampleLedger
+import com.example.expenses.data.sync.SyncReplica
+import java.io.File
+import java.time.LocalDate
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.time.LocalDate
 
 /** The demo ledger must reproduce the numbers quoted in AGENTS.md and SCREENS.md. */
 class ExampleLedgerTest {
@@ -41,5 +49,51 @@ class ExampleLedgerTest {
             assertTrue(!engine().total(october).isIncomplete)
             assertEquals(1, snapshot().recurring.size)
         }
+    }
+
+    private fun LedgerFixture.replica() = SyncReplica(db, driver)
+    private fun LedgerFixture.counts() = listOf("payment_source", "payment_method", "platform", "item", "expense", "financial_transaction", "account_entry", "budget", "recurring_expense", "transaction_relationship", "audit_log", "category")
+        .associateWith { TestLedger.scalarLong(driver, "SELECT count(*) FROM $it") }
+
+    @Test
+    fun theExampleCanBeRemovedWithoutATrace() {
+        LedgerFixture().run {
+            val before = counts()
+            ExampleLedger.loadInto(writer)
+            assertTrue(ExampleLedger.isLoaded(snapshot()))
+            assertEquals(emptyList<String>(), ExampleLedger.removeFrom(writer, replica()))
+            assertEquals(before, counts())
+            assertFalse(ExampleLedger.isLoaded(snapshot()))
+            ExampleLedger.loadInto(writer)
+            assertEquals(5, snapshot().events.size)
+        }
+    }
+
+    @Test
+    fun removingTheExampleKeepsYourOwnRecordsAndWhatTheyUse() {
+        LedgerFixture().run {
+            val own = bank("My bank")
+            ExampleLedger.loadInto(writer)
+            val data = snapshot()
+            val hdfc = data.sources.first { it.name == "HDFC Savings" }.id
+            val mine = purchase(hdfc, 12_300, ist(2026, 10, 30), title = "My own purchase", platform = "My shop")
+            val reward = cashback(own, 900, ist(2026, 10, 31), ExampleLedger.AMAZON_PURCHASE)
+            val total = engine().total(DateRange(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))).netMinor
+            val kept = ExampleLedger.removeFrom(writer, replica())
+            assertEquals(listOf("HDFC Savings"), kept)
+            val after = snapshot()
+            assertEquals(setOf(mine.transactionId, reward), after.events.map { it.id }.toSet())
+            assertEquals(setOf("My bank", "HDFC Savings"), after.sources.map { it.name }.toSet())
+            assertEquals(4_987_700L, after.balances.getValue(hdfc))
+            assertTrue(after.links.isEmpty())
+            assertEquals(total, engine().total(DateRange(LocalDate.of(2026, 10, 30), LocalDate.of(2026, 10, 31))).netMinor)
+            assertEquals(emptyList<List<String?>>(), TestLedger.strings(driver, "PRAGMA foreign_key_check"))
+        }
+    }
+
+    @Test
+    fun theListOfExampleRecordsIsCompleteAndSharedWithTheServer() {
+        val shared = Json.parseToJsonElement(File(TestLedger.migrationsDir.absoluteFile.parentFile, "shared/example-ids.json").readText()).jsonObject
+        assertEquals(shared.mapValues { (_, ids) -> ids.jsonArray.map { it.jsonPrimitive.content } }, ExampleLedger.RECORDS)
     }
 }

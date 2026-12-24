@@ -53,4 +53,22 @@ class CoreFlowsTest : LedgerUiTest() {
         assertEquals(sources, snapshot.sources.size)
         assertTrue(rule.onAllNodes(hasSetTextAction() and hasText("CVV", substring = true)).fetchSemanticsNodes().isEmpty())
     }
+
+    @Test
+    fun theExampleLedgerCanBeRemovedAndLoadedAgain() {
+        launch()
+        go(MoreRoute)
+        click("Remove example ledger")
+        click("Remove example")
+        rule.waitUntil(8_000) { !ExampleLedger.isLoaded(snapshot) }
+        assertTrue(snapshot.events.none { ExampleLedger.owns(it.id) } && snapshot.expenses.none { ExampleLedger.owns(it.id) })
+        // The confirmation message covers the last row until it goes away.
+        waitText("Example ledger removed")
+        rule.mainClock.advanceTimeBy(5_000)
+        rule.waitUntil(8_000) { rule.onAllNodes(hasText("Example ledger removed")).fetchSemanticsNodes().isEmpty() }
+        click("Load example ledger")
+        click("Load example")
+        rule.waitUntil(8_000) { ExampleLedger.isLoaded(snapshot) }
+        go(HomeRoute); waitText("₹1,393")
+    }
 }

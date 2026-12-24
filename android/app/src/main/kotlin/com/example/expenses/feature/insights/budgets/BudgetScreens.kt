@@ -3,21 +3,19 @@ package com.example.expenses.feature.insights.budgets
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Savings
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,12 +33,14 @@ import androidx.navigation.NavController
 import com.example.expenses.core.model.Budget
 import com.example.expenses.core.model.BudgetPeriod
 import com.example.expenses.core.model.CategoryType
+import com.example.expenses.core.model.TransactionType
 import com.example.expenses.core.money.MoneyFormatter
 import com.example.expenses.core.money.MoneyParser
 import com.example.expenses.core.money.ParseResult
 import com.example.expenses.core.money.SignStyle
 import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.AmountField
 import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.BottomActionBar
@@ -48,6 +48,7 @@ import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.IconBadge
@@ -66,6 +67,8 @@ import com.example.expenses.core.ui.components.SecondaryButton
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.StatusPill
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SummaryFigure
+import com.example.expenses.core.ui.components.SwitchRow
 import com.example.expenses.core.ui.components.UsageBar
 import com.example.expenses.core.ui.components.currencyOptions
 import com.example.expenses.core.ui.theme.LedgerTheme
@@ -86,7 +89,6 @@ import com.example.expenses.navigation.EditBudgetRoute
 import com.example.expenses.navigation.PendingConversionsRoute
 import com.example.expenses.navigation.SaveEquivalentRoute
 import com.example.expenses.reporting.BudgetStatus
-import com.example.expenses.core.model.TransactionType
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -124,11 +126,7 @@ fun BudgetsScreen(nav: NavController) {
         context = "Net spending by posting date, in the period that includes ${LedgerDates.day(asOf)}",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(EditBudgetRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add budget") },
-            )
+            AddButton("Add budget", onClick = { nav.navigate(EditBudgetRoute()) })
         },
     ) {
         if (active.isEmpty()) {
@@ -207,11 +205,8 @@ private fun BudgetCard(status: BudgetStatus, snapshot: LedgerSnapshot, onClick: 
                 if (!budget.isActive) StatusPill("Inactive")
             }
             Text(periodText(status), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    "${MoneyFormatter.format(status.spentMinor, currency)} spent",
-                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
-                )
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
+                Text("${MoneyFormatter.format(status.spentMinor, currency)} spent", style = MaterialTheme.typography.titleMedium)
                 Text("of ${MoneyFormatter.format(budget.amountMinor, currency)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             UsageBar(status.fraction, status.isOver)
@@ -285,22 +280,16 @@ fun BudgetDetailsScreen(nav: NavController, budgetId: String) {
         item(key = "summary") {
             SummaryCard {
                 Text("Net spent", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-                Text(MoneyFormatter.format(status.spentMinor, currency), style = MaterialTheme.typography.displaySmall)
+                FitText(MoneyFormatter.format(status.spentMinor, currency), MaterialTheme.typography.displaySmall)
                 Text("of ${MoneyFormatter.format(budget.amountMinor, currency)} limit · ${periodText(status)}", style = MaterialTheme.typography.bodyMedium, color = colors.onSummarySurfaceVariant)
                 UsageBar(status.fraction, status.isOver)
                 Row {
-                    Column(Modifier.weight(1f)) {
-                        Text(if (status.isOver) "Over limit" else "Remaining", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                        Text(
-                            MoneyFormatter.format(if (status.isOver) -status.remainingMinor else status.remainingMinor, currency),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (status.isOver) MaterialTheme.colorScheme.error else colors.onSummarySurface,
-                        )
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Used", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                        Text(percentOf(status.spentMinor.coerceAtLeast(0), budget.amountMinor)?.let { "$it%" } ?: "—", style = MaterialTheme.typography.bodyLarge)
-                    }
+                    SummaryFigure(
+                        if (status.isOver) "Over limit" else "Remaining",
+                        MoneyFormatter.format(if (status.isOver) -status.remainingMinor else status.remainingMinor, currency),
+                        Modifier.weight(1f).padding(end = 12.dp), if (status.isOver) MaterialTheme.colorScheme.error else colors.onSummarySurface,
+                    )
+                    SummaryFigure("Used", percentOf(status.spentMinor.coerceAtLeast(0), budget.amountMinor)?.let { "$it%" } ?: "—", Modifier.weight(1f))
                 }
                 if (status.isIncomplete) {
                     Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -512,16 +501,7 @@ fun EditBudgetScreen(nav: NavController, budgetId: String?) {
             "Time zone", zoneOptions(timeZone), timeZone, { timeZone = it },
             supporting = "Postings are grouped into periods by their posting date in this zone",
         )
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Active", style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "Inactive budgets keep their settings but are shown as paused",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(checked = isActive, onCheckedChange = { isActive = it })
-        }
+        RowGroup { SwitchRow("Active", isActive, { isActive = it }, subtitle = "Inactive budgets keep their settings but are shown as paused") }
         if (currency != settings.reportingCurrency) {
             InfoBanner(
                 "Postings in other currencies need a value in $currency before they count. Until then this budget is marked incomplete.",

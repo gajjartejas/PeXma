@@ -2,6 +2,7 @@ package com.example.expenses.data.sync
 
 import app.cash.sqldelight.db.QueryResult
 import app.cash.sqldelight.db.SqlDriver
+import com.example.expenses.core.time.Iso
 import com.example.expenses.db.LedgerDb
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonNull
@@ -9,6 +10,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 
 /** A whole record: its root row and the rows that belong to it, by table. */
 @Serializable
@@ -75,7 +77,11 @@ class SyncReplica(private val db: LedgerDb, private val driver: SqlDriver) {
         fun depth(category: String): Int = generateSequence(category) { parents[it] }.take(parents.size + 1).count()
         return sync.unsentChanges(sent).executeAsList()
             .map { Unsent(it.seq, it.kind, it.record_id, it.changed_at, it.deleted == 1L) }
-            .sortedWith(compareBy({ RecordKind.of(it.kind).ordinal }, { if (it.kind == "category") depth(it.id) else 0 }, { it.seq }))
+            .sortedWith(
+                // Deletions go last and in reverse, so nothing is deleted before the records that refer to it.
+                compareBy<Unsent> { it.deleted }.thenBy { RecordKind.of(it.kind).ordinal * if (it.deleted) -1 else 1 }
+                    .thenBy { if (it.kind == "category") depth(it.id) else 0 }.thenBy { it.seq },
+            )
     }
 
     fun read(change: Unsent): Change {
@@ -90,26 +96,48 @@ class SyncReplica(private val db: LedgerDb, private val driver: SqlDriver) {
      * Stores what the server sent and the new positions, as one transaction. Returns how many records changed here.
      * The journal ignores these writes, so they are not sent back.
      *
-     * A record edited here since [sentUpTo] keeps that edit. It goes with the next sync, when the server decides, so
-     * the cursor stays where it was and the server's version comes again.
+     * A record edited here since [sentUpTo] keeps that edit until the next sync, when the server decides. The same goes
+     * for a record that needs one just deleted here. In both cases the cursor stays, so the server's version comes again.
      */
     fun receive(changes: List<Change>, cursor: Long, sentUpTo: Long): Int = db.transactionWithResult {
-        driver.execute(null, "PRAGMA defer_foreign_keys = ON", 0) // Records may arrive before those they refer to.
+        driver.execute(null, "PRAGMA defer_foreign_keys = ON", 0) // Parents and children arrive together.
         sync.setState("applying", "1")
-        val waiting = sync.unsentChanges(sentUpTo).executeAsList().mapTo(HashSet()) { it.kind to it.record_id }
+        val unsent = sync.unsentChanges(sentUpTo).executeAsList()
+        val waiting = unsent.mapTo(HashSet()) { it.kind to it.record_id }
+        // Records that will not exist here after this, by table and ID.
+        val absent = unsent.filter { it.deleted == 1L }.mapTo(HashSet()) { RecordKind.of(it.kind).table to it.record_id }
+
+        val latest = LinkedHashMap<Pair<String, String>, Change>()
+        changes.forEach { latest.remove(it.kind to it.id); latest[it.kind to it.id] = it }
+        val (deletions, others) = latest.values.partition { it.data == null }
         var applied = 0
         var skipped = false
-        for (change in changes) {
+        // What a record refers to comes before it, and goes after it.
+        for (change in others.sortedBy { RecordKind.of(it.kind).ordinal }) {
             val kind = RecordKind.of(change.kind)
             val rivals = rivals(kind, change)
-            if (change.kind to change.id in waiting || rivals.any { change.kind to it in waiting }) {
+            if (change.kind to change.id in waiting || rivals.any { change.kind to it in waiting } || needs(kind, change.data!!, absent)) {
+                if (rows(kind.table, kind.key, change.id).isEmpty()) absent += kind.table to change.id
                 skipped = true
                 continue
             }
-            // The server has already removed these; their removal is further on in what it sends.
+            // The server has already removed these; their removal is among the deletions.
             rivals.forEach { delete(kind.table, "id", it) }
             store(kind, change)
             applied++
+        }
+        for (change in deletions.sortedByDescending { RecordKind.of(it.kind).ordinal }) {
+            val kind = RecordKind.of(change.kind)
+            if (isReferenced(kind, change.id)) {
+                // A record made here still uses it. Keep it, and send it to the server again as the newest version.
+                sync.forgetChange(change.kind, change.id)
+                sync.recordChange(change.kind, change.id, Iso.instant(Instant.now()), 0, null)
+            } else if (change.kind to change.id in waiting) {
+                skipped = true
+            } else {
+                store(kind, change)
+                applied++
+            }
         }
         sync.setState("applying", "0")
         if (!skipped) sync.setState("cursor", cursor.toString())
@@ -124,9 +152,66 @@ class SyncReplica(private val db: LedgerDb, private val driver: SqlDriver) {
         sync.setState("sent", "0")
     }
 
+    fun linksTouching(transactions: List<String>): List<String> =
+        transactions.flatMap { sync.linksOf(it).executeAsList() }.distinct()
+
+    /** Deletes records and their parts as a change made here. One that something else still uses stays; returns its name. */
+    fun deleteRecords(records: Map<String, List<String>>): List<String> = db.transactionWithResult {
+        val kept = mutableListOf<String>()
+        records.entries.sortedByDescending { RecordKind.of(it.key).ordinal }.forEach { (name, ids) ->
+            val kind = RecordKind.of(name)
+            for (id in ids) {
+                val row = rows(kind.table, kind.key, id).singleOrNull() ?: continue
+                // Observed balances mean nothing without their account.
+                if (kind == RecordKind.PAYMENT_SOURCE && !isReferenced(kind, id, except = "balance_snapshot")) delete("balance_snapshot", "payment_source_id", id)
+                if (isReferenced(kind, id)) {
+                    kept += row["name"]?.jsonPrimitive?.contentOrNull ?: row["title"]?.jsonPrimitive?.contentOrNull ?: "A record"
+                    continue
+                }
+                kind.parts.forEach { (table, column) -> delete(table, column, id) }
+                delete(kind.table, kind.key, id)
+                delete("audit_log", "entity_id", id)
+            }
+        }
+        kept
+    }
+
+    private data class Reference(val table: String, val column: String, val to: String)
+
+    /** Every column that refers to another table, from the schema itself. */
+    private val references: List<Reference> by lazy {
+        val tables = driver.executeQuery(null, "SELECT name FROM sqlite_master WHERE type = 'table'", { cursor ->
+            QueryResult.Value(buildList { while (cursor.next().value) add(cursor.getString(0)!!) })
+        }, 0).value
+        tables.flatMap { table ->
+            driver.executeQuery(null, "PRAGMA foreign_key_list($table)", { cursor ->
+                QueryResult.Value(buildList { while (cursor.next().value) add(Reference(table, cursor.getString(3)!!, cursor.getString(2)!!)) })
+            }, 0).value
+        }
+    }
+
+    /** True when a record or one of its parts refers to something in [absent]. */
+    private fun needs(kind: RecordKind, data: RecordData, absent: Set<Pair<String, String>>): Boolean {
+        if (absent.isEmpty()) return false
+        fun refers(table: String, row: JsonObject) = references.any { it.table == table && row[it.column]?.jsonPrimitive?.contentOrNull?.let { id -> it.to to id in absent } == true }
+        return refers(kind.table, data.row) || data.parts.any { (table, rows) -> rows.any { refers(table, it) } }
+    }
+
+    /** True when a record other than itself still points to this one. */
+    private fun isReferenced(kind: RecordKind, id: String, except: String? = null): Boolean =
+        references.any { (table, column, to) ->
+            to == kind.table && table != except && kind.parts[table] != column && driver.executeQuery(
+                null, "SELECT EXISTS(SELECT 1 FROM $table WHERE $column = ?)", { cursor ->
+                    cursor.next()
+                    QueryResult.Value(cursor.getLong(0) == 1L)
+                }, 1,
+            ) { bindString(0, id) }.value
+        }
+
     private fun store(kind: RecordKind, change: Change) {
         val data = change.data
         if (data == null) {
+            kind.parts.forEach { (table, column) -> delete(table, column, change.id) }
             delete(kind.table, kind.key, change.id)
         } else {
             save(kind, change.id, data.row)

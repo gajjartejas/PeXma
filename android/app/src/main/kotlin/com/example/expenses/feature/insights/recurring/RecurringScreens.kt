@@ -13,16 +13,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.NotificationsOff
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -51,12 +48,14 @@ import com.example.expenses.core.money.MoneyParser
 import com.example.expenses.core.money.ParseResult
 import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.AmountField
 import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.IconBadge
@@ -75,6 +74,7 @@ import com.example.expenses.core.ui.components.SecondaryButton
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.StatusPill
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SwitchRow
 import com.example.expenses.core.ui.components.currencyOptions
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.data.LedgerSnapshot
@@ -146,11 +146,7 @@ fun RecurringScreen(nav: NavController) {
         context = if (current.isEmpty()) "Expected payments and their due dates" else "${plural(current.size, "schedule")} · next due first",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(EditRecurringRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add recurrence") },
-            )
+            AddButton("Add recurrence", onClick = { nav.navigate(EditRecurringRoute()) })
         },
     ) {
         item(key = "info") { InfoBanner(EXPECTATION_NOTE, icon = Icons.Outlined.Info) }
@@ -195,7 +191,7 @@ private fun ScheduleCard(schedule: RecurringExpense, snapshot: LedgerSnapshot, t
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text(MoneyFormatter.format(schedule.expected), style = MaterialTheme.typography.bodyLarge)
+                    FitText(MoneyFormatter.format(schedule.expected), MaterialTheme.typography.bodyLarge)
                     Text("Expected", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
@@ -265,7 +261,7 @@ fun RecurringDetailsScreen(nav: NavController, recurringId: String) {
         item(key = "summary") {
             SummaryCard {
                 Text("Expected amount", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-                Text(MoneyFormatter.format(schedule.expected), style = MaterialTheme.typography.displaySmall)
+                FitText(MoneyFormatter.format(schedule.expected), MaterialTheme.typography.displaySmall)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         if (schedule.status in ENDED) "Last due ${LedgerDates.day(schedule.nextDueDate)}" else "Next due ${LedgerDates.day(schedule.nextDueDate)}",
@@ -496,7 +492,7 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
             LedgerTextField(templateTitle, { templateTitle = it }, "Title", error = if (attempted) titleError else null)
             PickerField("Merchant", merchantOptions, merchantId, { merchantId = it })
             PickerField("Category", categoryOptions, categoryId, { categoryId = it })
-            SwitchRow("Subscription", "Counts under the Subscriptions quick filter once paid", isSubscription) { isSubscription = it }
+            RowGroup { SwitchRow("Subscription", isSubscription, { isSubscription = it }, subtitle = "Counts under the Subscriptions quick filter once paid") }
         }
 
         SectionHeader("Amount and timing")
@@ -556,18 +552,7 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
         } else if (reminder != null && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
             InfoBanner("Notifications are turned off in system settings, so reminders cannot appear.", icon = Icons.Outlined.NotificationsOff)
         }
-        SwitchRow("Auto-renewal", "The provider renews this automatically", autoRenewal) { autoRenewal = it }
+        RowGroup { SwitchRow("Auto-renewal", autoRenewal, { autoRenewal = it }, subtitle = "The provider renews this automatically") }
         PickerField("Status", RecurringExpenseStatus.entries.map { Option(it, it.label) }, status, { status = it })
-    }
-}
-
-@Composable
-private fun SwitchRow(title: String, supporting: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

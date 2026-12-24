@@ -7,6 +7,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,17 +17,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.UploadFile
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
@@ -53,6 +54,7 @@ import com.example.expenses.core.money.LineMath
 import com.example.expenses.core.money.MoneyFormatter
 import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
@@ -61,7 +63,9 @@ import com.example.expenses.core.ui.components.InfoBanner
 import com.example.expenses.core.ui.components.LedgerRow
 import com.example.expenses.core.ui.components.LedgerScaffold
 import com.example.expenses.core.ui.components.Loading
+import com.example.expenses.core.ui.components.PrimaryButton
 import com.example.expenses.core.ui.components.RowGroup
+import com.example.expenses.core.ui.components.SecondaryButton
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.theme.Dimens
 import com.example.expenses.data.LedgerSnapshot
@@ -175,14 +179,7 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
         snackbar = submitter.snackbar,
         floatingActionButton = {
             Box {
-                ExtendedFloatingActionButton(
-                    onClick = { if (!submitter.busy) menuOpen = true },
-                    icon = {
-                        if (submitter.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(Icons.Outlined.Add, contentDescription = null)
-                    },
-                    text = { Text(if (submitter.busy) "Adding…" else "Add attachment") },
-                )
+                AddButton(if (submitter.busy) "Adding…" else "Add attachment", busy = submitter.busy, onClick = { if (!submitter.busy) menuOpen = true })
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     DropdownMenuItem(
                         text = { Text("Photo") },
@@ -264,6 +261,7 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
 @Composable
 fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
     val container = LocalAppContainer.current
+    val submitter = rememberSubmitter()
     val engine = rememberEngine()
     val settings = rememberSettings()
     if (engine == null) { Loading(); return }
@@ -282,6 +280,7 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
 
     LedgerScaffold(
         title = "Receipt preview",
+        snackbar = submitter.snackbar,
         context = "${record.fileName} · ${record.type.label}",
         onBack = { nav.popBackStack() },
     ) {
@@ -302,7 +301,18 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
                     Text("Pinch or double-tap to zoom", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 record.type == AttachmentType.PDF -> PdfFirstPage(file, record.fileName)
-                else -> PreviewUnavailable(attachmentIcon(record.type), "No preview for ${record.type.label.lowercase()} files. The file is stored with the record.")
+                else -> PreviewUnavailable(attachmentIcon(record.type), "No preview here for ${record.type.label.lowercase()} files. Open it in another app.")
+            }
+        }
+        if (exists) {
+            item(key = "open") {
+                val context = LocalContext.current
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PrimaryButton("Open", icon = Icons.AutoMirrored.Outlined.OpenInNew, onClick = {
+                        if (!container.files.open(context, record)) submitter.message("No app on this phone opens this type of file. Try Share.")
+                    })
+                    SecondaryButton("Share", icon = Icons.Outlined.Share, onClick = { container.files.share(context, record) })
+                }
             }
         }
         item(key = "h-file") { SectionHeader("File") }

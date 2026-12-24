@@ -37,9 +37,11 @@ import com.example.expenses.core.ui.LedgerIcons
 import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.LedgerRow
 import com.example.expenses.core.ui.components.LedgerScaffold
 import com.example.expenses.core.ui.components.Option
+import com.example.expenses.core.ui.components.SummaryFigure
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.data.LedgerSnapshot
 import com.example.expenses.reporting.SpendingEngine
@@ -255,24 +257,11 @@ internal fun PostingStatusChips(posted: Boolean, onChange: (Boolean) -> Unit, mo
     }
 }
 
-/** A small label above a value, for summary cards. */
-@Composable
-internal fun SummaryFigure(label: String, value: String, modifier: Modifier = Modifier, tone: AmountTone? = null) {
-    val colors = LedgerTheme.colors
-    Column(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-        Text(
-            value, style = MaterialTheme.typography.bodyLarge,
-            color = if (tone == AmountTone.CREDIT) colors.credit else colors.onSummarySurface,
-        )
-    }
-}
-
 @Composable
 internal fun SummaryPair(first: Pair<String, String>, second: Pair<String, String>, secondTone: AmountTone? = null) {
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Top) {
-        SummaryFigure(first.first, first.second, Modifier.weight(1f))
-        SummaryFigure(second.first, second.second, Modifier.weight(1f), secondTone)
+        SummaryFigure(first.first, first.second, Modifier.weight(1f), LedgerTheme.colors.onSummarySurface)
+        SummaryFigure(second.first, second.second, Modifier.weight(1f), if (secondTone == AmountTone.CREDIT) LedgerTheme.colors.credit else LedgerTheme.colors.onSummarySurface)
     }
 }
 
@@ -290,7 +279,7 @@ internal fun PurchaseSummaryCard(
     com.example.expenses.core.ui.components.SummaryCard {
         Text(label, style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
         Text(snapshot.purchaseTitle(purchase), style = MaterialTheme.typography.titleMedium, color = colors.onSummarySurface)
-        Text(MoneyFormatter.format(amountMinor, purchase.currency), style = MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
+        FitText(MoneyFormatter.format(amountMinor, purchase.currency), MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
         SummaryPair(
             "Date" to LedgerDates.day(localDay(purchase, engine.context.zone)),
             "Account" to snapshot.accountText(purchase),

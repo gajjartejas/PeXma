@@ -2,13 +2,10 @@ package com.example.expenses.feature.accounts
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.ReportProblem
-import androidx.compose.material3.ExtendedFloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,12 +22,14 @@ import com.example.expenses.core.model.PaymentSource
 import com.example.expenses.core.money.MoneyParser
 import com.example.expenses.core.money.SignStyle
 import com.example.expenses.core.time.LedgerDates
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.AmountField
 import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -99,17 +98,13 @@ fun SnapshotsScreen(nav: NavController, sourceId: String) {
         context = "${source.displayName} · observed balances against the posted ledger",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(RecordSnapshotRoute(source.id)) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add snapshot") },
-            )
+            AddButton("Add snapshot", onClick = { nav.navigate(RecordSnapshotRoute(source.id)) })
         },
     ) {
         item(key = "summary") {
             SummaryCard {
                 Text("Posted ${source.balanceLabel.lowercase()} now", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-                Text(money(snapshot.balanceOf(source.id), source.currency), style = MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
+                FitText(money(snapshot.balanceOf(source.id), source.currency), MaterialTheme.typography.displaySmall, color = colors.onSummarySurface)
                 checks.firstOrNull()?.let { latest ->
                     Text(
                         "Latest snapshot ${LedgerDates.day(LedgerDates.localDate(latest.snapshot.snapshotDate, settings.zone))}: ${differenceText(latest.differenceMinor, source.currency).replaceFirstChar { it.lowercase() }}",

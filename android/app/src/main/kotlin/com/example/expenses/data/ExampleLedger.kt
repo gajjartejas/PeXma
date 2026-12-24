@@ -1,6 +1,7 @@
 package com.example.expenses.data
 
 import com.example.expenses.core.model.BudgetPeriod
+import com.example.expenses.data.sync.SyncReplica
 import com.example.expenses.core.model.Classification
 import com.example.expenses.core.model.ExpenseFrequency
 import com.example.expenses.core.model.ExpenseNecessity
@@ -68,6 +69,39 @@ object ExampleLedger {
     private const val STREAMING_TEMPLATE = "e0d3472f-4a05-4c51-893e-f5162587c4ed"
     private const val STREAMING_SCHEDULE = "f1e45830-5b16-4d62-9a4f-062736980dfe"
 
+    /**
+     * Every example record by kind. These are the only accounts, expenses and payments that can ever be deleted, on this
+     * device and on the server, whose list in web/src/sync/example.ts must be the same.
+     */
+    val RECORDS: Map<String, List<String>> = mapOf(
+        "payment_source" to listOf(CARD, HDFC, USD, WALLET),
+        "payment_method" to listOf(DEBIT, UPI, NEFT),
+        "platform" to listOf(AMAZON, NAMECHEAP, APOLLO, CAFE, NETFLIX),
+        "item" to listOf(MOUSE, KEYBOARD),
+        "expense" to listOf(AMAZON_EXPENSE, DOMAIN_EXPENSE, PHARMACY_EXPENSE, LUNCH_EXPENSE, STREAMING_TEMPLATE),
+        "transaction" to listOf(AMAZON_PURCHASE, CASHBACK, DOMAIN_TX, PHARMACY_TX, LUNCH_TX),
+        "relationship" to listOf(CASHBACK_LINK),
+        "budget" to listOf(BUDGET),
+        "recurring" to listOf(STREAMING_SCHEDULE),
+    )
+    private val allIds = RECORDS.values.flatten().toSet()
+    fun owns(id: String): Boolean = id in allIds
+
+    /** True while any example payment, account or plan is still here. */
+    fun isLoaded(snapshot: LedgerSnapshot): Boolean = snapshot.events.any { owns(it.id) } || snapshot.sources.any { owns(it.id) } || snapshot.budgets.any { owns(it.id) }
+
+    /**
+     * Deletes the example records and their history. Records of the user's own stay, and so does an example account,
+     * merchant or item that one of them uses. Returns the names of those that stayed.
+     */
+    suspend fun remove(ledger: LedgerRepository, replica: SyncReplica): Result<List<String>> = ledger.write { removeFrom(this, replica) }
+
+    fun removeFrom(writer: LedgerWriter, replica: SyncReplica): List<String> = writer.atomically {
+        // The user's own cashback or refund on an example purchase loses its link first, so its category shares are recalculated.
+        replica.linksTouching(RECORDS.getValue("transaction")).filterNot(::owns).forEach(writer::unlink)
+        replica.deleteRecords(RECORDS)
+    }
+
     private val zone = ZoneId.of("Asia/Kolkata")
     private fun at(y: Int, m: Int, d: Int, h: Int, min: Int) = LocalDateTime.of(y, m, d, h, min).atZone(zone).toInstant()
 
@@ -77,7 +111,7 @@ object ExampleLedger {
 
     fun loadInto(writer: LedgerWriter) {
         val records = writer.records
-        if (writer.sourceExists(CARD)) return
+        if (writer.eventExists(AMAZON_PURCHASE)) return
         records.saveSource(SourceDraft(CARD, "ICICI Amazon Pay", PaymentSourceType.CREDIT_CARD, "INR", 0, "ICICI Bank", "4002", 20_000_000, 18, 5))
         records.saveSource(SourceDraft(HDFC, "HDFC Savings", PaymentSourceType.BANK_ACCOUNT, "INR", 5_000_000, "HDFC Bank", "7731"))
         records.saveSource(SourceDraft(WALLET, "Amazon Pay balance", PaymentSourceType.DIGITAL_WALLET, "INR", 0, "Amazon"))

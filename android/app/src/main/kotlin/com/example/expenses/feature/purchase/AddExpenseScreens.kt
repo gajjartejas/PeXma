@@ -50,12 +50,13 @@ import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.LedgerIcons
 import com.example.expenses.core.ui.components.AmountField
 import com.example.expenses.core.ui.components.BottomActionBar
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
+import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.ErrorBanner
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -171,7 +172,7 @@ fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
             )
         }
         Text("Status", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceChipsFlow(listOf(true, false), setOf(s.posted), { if (it) "Posted" else "Pending" }, { p -> vm.update { it.copy(posted = p) } })
+        ChoiceChips(listOf(true, false), setOf(s.posted), { if (it) "Posted" else "Pending" }, { p -> vm.update { it.copy(posted = p) } })
         if (!s.posted) InfoBanner("A pending payment does not change balances or spending until it posts.")
         PickerField(
             "Spending category", categoryOptions(snapshot, includeNone = "Uncategorized"), s.categoryId,
@@ -188,7 +189,7 @@ fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
             allowUnset = true,
         )
         Text("Subscription", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceChipsFlow(listOf<Boolean?>(null, true, false), setOf(s.isSubscription), { when (it) { null -> "Not set"; true -> "Yes"; false -> "No" } }, { v -> vm.update { it.copy(isSubscription = v) } })
+        ChoiceChips(listOf<Boolean?>(null, true, false), setOf(s.isSubscription), { when (it) { null -> "Not set"; true -> "Yes"; false -> "No" } }, { v -> vm.update { it.copy(isSubscription = v) } })
         LedgerTextField(s.description, { t -> vm.update { it.copy(description = t) } }, "Description (optional)", singleLine = false, minLines = 2)
     }
 }
@@ -260,11 +261,11 @@ private fun ReconciliationCard(itemsTotal: Long?, amount: Long?, currency: Strin
         Row(Modifier.fillMaxWidth()) {
             Column(Modifier.weight(1f)) {
                 Text("Items total", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                Text(itemsTotal?.let { MoneyFormatter.format(it, currency) } ?: "Incomplete", style = MaterialTheme.typography.headlineSmall)
+                FitText(itemsTotal?.let { MoneyFormatter.format(it, currency) } ?: "Incomplete", MaterialTheme.typography.headlineSmall)
             }
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                 Text("Amount paid", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                Text(amount?.let { MoneyFormatter.format(it, currency) } ?: "Not set", style = MaterialTheme.typography.headlineSmall)
+                FitText(amount?.let { MoneyFormatter.format(it, currency) } ?: "Not set", MaterialTheme.typography.headlineSmall)
             }
         }
         when {
@@ -317,7 +318,7 @@ fun ChooseItemScreen(nav: NavController, vm: AddExpenseViewModel?, onSelect: (St
         }
         if (catalogCategories.isNotEmpty()) {
             item {
-                ChoiceChipsFlow(listOf<String?>(null) + catalogCategories.map { it.id }, setOf(category), { id -> id?.let { snapshot.categoryName(it) } ?: "All" }, { category = it })
+                ChoiceChips(listOf<String?>(null) + catalogCategories.map { it.id }, setOf(category), { id -> id?.let { snapshot.categoryName(it) } ?: "All" }, { category = it })
             }
         }
         if (items.isEmpty()) {
@@ -367,7 +368,7 @@ fun DraftItemScreen(nav: NavController, vm: AddExpenseViewModel, index: Int) {
         item {
             SummaryCard {
                 Text("Line total", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                Text(line.total(s.currency)?.let { MoneyFormatter.format(it, s.currency) } ?: "—", style = MaterialTheme.typography.displaySmall)
+                FitText(line.total(s.currency)?.let { MoneyFormatter.format(it, s.currency) } ?: "—", MaterialTheme.typography.displaySmall)
                 Text(
                     "${line.quantity?.let(LineMath::formatQuantity) ?: "?"} × ${line.unitPrice(s.currency)?.let { MoneyFormatter.format(it, s.currency) } ?: "no price"}" +
                         (line.discount(s.currency)?.takeIf { it > 0 }?.let { " − ${MoneyFormatter.format(it, s.currency)} discount" } ?: ""),
@@ -515,7 +516,7 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
             SummaryCard {
                 Text(s.title.ifBlank { vm.merchantName(snapshot) ?: "Expense" }, style = MaterialTheme.typography.titleMedium)
                 Text("Amount paid", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                Text(amount?.let { MoneyFormatter.format(it, s.currency) } ?: "—", style = MaterialTheme.typography.displaySmall)
+                FitText(amount?.let { MoneyFormatter.format(it, s.currency) } ?: "—", MaterialTheme.typography.displaySmall)
                 if (source != null && source.currency != s.currency) {
                     Text("Billed ${MoneyParser.parseOrNull(s.billedAmountText, source.currency)?.let { MoneyFormatter.format(it, source.currency) } ?: "—"} to ${source.name}", style = MaterialTheme.typography.bodyMedium)
                 }

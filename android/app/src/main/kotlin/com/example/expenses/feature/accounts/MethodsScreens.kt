@@ -1,12 +1,10 @@
 package com.example.expenses.feature.accounts
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.navigation.NavController
 import com.example.expenses.core.model.PaymentMethod
 import com.example.expenses.core.model.PaymentMethodType
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.EmptyState
@@ -66,11 +65,7 @@ fun PaymentMethodsScreen(nav: NavController) {
         context = "${active.size} active · UPI, debit card, bank transfer and more",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(EditMethodRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add method") },
-            )
+            AddButton("Add method", onClick = { nav.navigate(EditMethodRoute()) })
         },
     ) {
         item(key = "explain") { InfoBanner(METHOD_EXPLANATION, icon = Icons.Outlined.Info) }

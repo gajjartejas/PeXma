@@ -126,6 +126,24 @@ class SyncEndToEndTest {
     }
 
     @Test
+    fun removingTheExampleReachesTheServerAndOtherPhones() {
+        val a = Phone(); val b = Phone()
+        ExampleLedger.loadInto(a.fixture.writer)
+        a.sync(); b.sync()
+        assertTrue(ExampleLedger.isLoaded(b.fixture.snapshot()))
+        // B records its own payment from an example account that A is deleting at the same time.
+        val hdfc = b.fixture.snapshot().sources.first { it.name == "HDFC Savings" }.id
+        val mine = b.fixture.purchase(hdfc, 5_000, ist(2026, 10, 30), title = "Mine", platform = "Mine")
+        ExampleLedger.removeFrom(a.fixture.writer, a.replica)
+        a.sync(); b.sync(); a.sync(); b.sync()
+        assertSame(a, b)
+        val left = a.fixture.snapshot()
+        assertEquals(listOf(hdfc), left.sources.map { it.id }.filter(ExampleLedger::owns))
+        assertTrue(left.events.none { ExampleLedger.owns(it.id) })
+        assertTrue(left.events.any { it.id == mine.transactionId })
+    }
+
+    @Test
     fun anyMixOfEditsAndSyncsEndsTheSame() {
         for (seed in 1..4) {
             val random = Random(seed)
@@ -152,7 +170,9 @@ class SyncEndToEndTest {
         val at = ist(2026, 10, 1 + random.nextInt(28))
         val category = listOf(LedgerSeed.FOOD, LedgerSeed.GROCERIES, LedgerSeed.SHOPPING, LedgerSeed.ELECTRONICS).random(random)
         try {
-            when (random.nextInt(10)) {
+            when (random.nextInt(12)) {
+                10 -> ExampleLedger.loadInto(writer)
+                11 -> ExampleLedger.removeFrom(writer, phone.replica)
                 0, 1, 2 -> purchase(source, 100L * (1 + random.nextInt(500)), at, "Purchase ${random.nextInt(1000)}", categories = listOf(category), platform = "Shop ${random.nextInt(6)}")
                 3 -> cashback(source, 100L * (1 + random.nextInt(20)), at, purchase?.id.takeIf { random.nextBoolean() })
                 4 -> if (purchase != null && credits.isNotEmpty()) writer.linkCashback(credits.random(random).id, purchase.id, uuid())
@@ -160,7 +180,8 @@ class SyncEndToEndTest {
                 6 -> data.expenses.randomOrNull(random)?.let { phone.rename(it.id, "Renamed ${random.nextInt(1000)}") }
                 7 -> purchase?.let { writer.splitCategories(it.id, listOf(LedgerSeed.FOOD to 1L, LedgerSeed.ELECTRONICS to it.amountMinor - 1)) }
                 8 -> writer.records.saveCategory(CategoryDraft(category, "Name ${random.nextInt(1000)}", CategoryType.EXPENSE))
-                else -> writer.records.saveSetting(SharedSetting.CURRENCY, listOf("INR", "USD", "EUR").random(random))
+                9 -> writer.records.saveSetting(SharedSetting.CURRENCY, listOf("INR", "USD", "EUR").random(random))
+                else -> Unit
             }
         } catch (_: LedgerError) {
             // A rule refused it, as it would for a person.

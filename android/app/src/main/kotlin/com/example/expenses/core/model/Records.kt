@@ -32,7 +32,7 @@ data class PaymentSource(
     /** Bank-funded payments must name the payment method on the entry. */
     val needsPaymentMethod get() = type == PaymentSourceType.BANK_ACCOUNT
 
-    val displayName: String get() = if (maskedNumber.isNullOrBlank()) name else "$name ·· $maskedNumber"
+    val displayName: String get() = if (maskedNumber.isNullOrBlank()) name else "$name ··\u00A0$maskedNumber"
 }
 
 data class PaymentMethod(

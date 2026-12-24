@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.ManageSearch
@@ -21,7 +20,6 @@ import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,16 +48,18 @@ import com.example.expenses.core.money.MoneyFormatter
 import com.example.expenses.core.money.SignStyle
 import com.example.expenses.core.time.DateRange
 import com.example.expenses.core.time.LedgerDates
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ChoiceChips
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
 import com.example.expenses.core.ui.components.LedgerScaffold
 import com.example.expenses.core.ui.components.Loading
 import com.example.expenses.core.ui.components.PrimaryButton
 import com.example.expenses.core.ui.components.RowGroup
+import com.example.expenses.core.ui.components.ScrollingChips
 import com.example.expenses.core.ui.components.SecondaryButton
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.SummaryCard
@@ -107,13 +107,13 @@ fun ExpensesScreen(nav: NavController) {
             }
         },
         floatingActionButton = {
-            ExtendedFloatingActionButton(onClick = { nav.navigate(AddExpenseGraph()) }, icon = { Icon(Icons.Outlined.Add, null) }, text = { Text("Add expense") })
+            AddButton("Add expense", onClick = { nav.navigate(AddExpenseGraph()) })
         },
     ) {
         item(key = "range") { RangeFields(range, onOpen = { nav.navigate(DateRangeRoute) }) }
         item(key = "chips") {
             val selected = filter.categoryIds
-            ChoiceChips(
+            ScrollingChips(
                 options = listOf<String?>(null) + topCategories.map { it.id },
                 selected = if (selected.isEmpty()) setOf(null) else selected.map { it as String? }.toSet(),
                 label = { id -> id?.let { engine.snapshot.categoryName(it) } ?: "All categories" },
@@ -126,10 +126,10 @@ fun ExpensesScreen(nav: NavController) {
         }
         item(key = "total") {
             SummaryCard {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("Net spending", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                        Text(MoneyFormatter.format(total.netMinor, total.currency), style = MaterialTheme.typography.headlineSmall)
+                        FitText(MoneyFormatter.format(total.netMinor, total.currency), MaterialTheme.typography.headlineSmall)
                     }
                     if (total.isIncomplete) Text("Incomplete", style = MaterialTheme.typography.labelMedium, color = LedgerTheme.colors.onSummarySurfaceVariant)
                 }
@@ -200,7 +200,7 @@ fun SearchScreen(nav: NavController) {
                 title = {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it },
-                        placeholder = { Text("Search merchant, item or note") },
+                        placeholder = { Text("Merchant, item or note") },
                         singleLine = true,
                         leadingIcon = { Icon(Icons.Outlined.Search, null) },
                         trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear search") } },
@@ -276,27 +276,27 @@ fun FilterScreen(nav: NavController) {
         item { RangeFields(range, onOpen = { nav.navigate(DateRangeRoute) }) }
         item { SectionHeader("Show") }
         item {
-            ChoiceChipsFlow(QuickFilter.entries, setOf(draft.quick), { it.label }, { draft = draft.copy(quick = it) })
+            ChoiceChips(QuickFilter.entries, setOf(draft.quick), { it.label }, { draft = draft.copy(quick = it) })
         }
         item { SectionHeader("Category") }
         item {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ChoiceChipsFlow(parents.map { it.id }, draft.categoryIds, { snapshot.categoryName(it) }, { draft = draft.copy(categoryIds = draft.categoryIds.toggle(it)) })
+                ChoiceChips(parents.map { it.id }, draft.categoryIds, { snapshot.categoryName(it) }, { draft = draft.copy(categoryIds = draft.categoryIds.toggle(it)) })
                 val children = parents.filter { it.id in draft.categoryIds }.flatMap { p -> snapshot.childrenByCategory[p.id].orEmpty() }
                 if (children.isNotEmpty()) {
                     Text("Includes subcategories. Narrow to:", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    ChoiceChipsFlow(children.map { it.id }, draft.categoryIds, { snapshot.categoryName(it) }, { draft = draft.copy(categoryIds = draft.categoryIds.toggle(it)) })
+                    ChoiceChips(children.map { it.id }, draft.categoryIds, { snapshot.categoryName(it) }, { draft = draft.copy(categoryIds = draft.categoryIds.toggle(it)) })
                 }
             }
         }
         item { SectionHeader("Account") }
         item {
             if (sources.isEmpty()) Text("No accounts yet", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChoiceChipsFlow(sources.map { it.id }, draft.accountIds, { snapshot.sourceById[it]!!.name }, { draft = draft.copy(accountIds = draft.accountIds.toggle(it)) })
+            ChoiceChips(sources.map { it.id }, draft.accountIds, { snapshot.sourceById[it]!!.name }, { draft = draft.copy(accountIds = draft.accountIds.toggle(it)) })
         }
         item { SectionHeader("Paid via") }
         item {
-            ChoiceChipsFlow(methods.map { it.id }, draft.methodIds, { snapshot.methodById[it]!!.name }, { draft = draft.copy(methodIds = draft.methodIds.toggle(it)) })
+            ChoiceChips(methods.map { it.id }, draft.methodIds, { snapshot.methodById[it]!!.name }, { draft = draft.copy(methodIds = draft.methodIds.toggle(it)) })
         }
         item {
             InfoBanner(

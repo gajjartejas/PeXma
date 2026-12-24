@@ -2,6 +2,7 @@ import type { ChangeRow } from '../db/model.js';
 import type { Sql, Value } from '../db/sql.js';
 import { OLDEST } from '../ledger/seed.js';
 import type { Instant } from '../time.js';
+import { EXAMPLE_IDS } from './example.js';
 
 type Row = Readonly<Record<string, Value>>;
 
@@ -69,6 +70,8 @@ export class BadChange extends Error {}
  */
 export class Replica {
   private readonly columns = new Map<string, ReadonlySet<string>>();
+  /** Columns that refer to each table, read from the schema once. */
+  private references: readonly { readonly to: string; readonly table: string; readonly column: string }[] | undefined;
 
   constructor(private readonly sql: Sql) {}
 
@@ -132,6 +135,8 @@ export class Replica {
   apply(change: Change, origin: string): boolean {
     const known = this.journal(change.kind, change.id);
     if (known && known.changed_at >= change.changedAt) return false;
+    // A record that something here still uses stays, and goes back to the device that deleted it.
+    if (change.data === null && this.isReferenced(change.kind, change.id)) return false;
     if (change.data !== null && !this.makeRoom(change)) {
       this.record(change.kind, change.id, change.changedAt, true, null);
       return false;
@@ -144,9 +149,10 @@ export class Replica {
   store(change: Change, origin: string): void {
     const shape: Shape = KINDS[change.kind];
     if (change.data === null) {
-      // Only links and snapshots that lost to a newer one are ever deleted; other records are archived.
-      if (change.kind !== 'relationship' && change.kind !== 'snapshot') throw new BadChange(`A ${change.kind} cannot be deleted`);
-      this.sql.run(`DELETE FROM ${shape.table} WHERE id = ?`, change.id);
+      if (!this.mayDelete(change)) throw new BadChange(`A ${change.kind} cannot be deleted`);
+      for (const [table, column] of Object.entries(shape.parts))
+        this.sql.run(`DELETE FROM ${table} WHERE ${column} = ?`, change.id);
+      this.sql.run(`DELETE FROM ${shape.table} WHERE ${shape.key} = ?`, change.id);
     } else {
       if (change.data.row[shape.key] !== change.id) throw new BadChange('The record does not match its ID');
       this.upsert(shape, change.data.row);
@@ -159,6 +165,32 @@ export class Replica {
       }
     }
     this.record(change.kind, change.id, change.changedAt, change.data === null, origin);
+  }
+
+  /** Real records are archived, never deleted. Only links, observed balances and the example ledger can go. */
+  private mayDelete({ kind, id }: Change): boolean {
+    if (kind === 'relationship' || kind === 'snapshot' || EXAMPLE_IDS.has(id)) return true;
+    const entry =
+      kind === 'audit' ? this.sql.one<{ entity: string }>('SELECT entity_id AS entity FROM audit_log WHERE id = ?', id) : null;
+    return entry === undefined || (entry !== null && EXAMPLE_IDS.has(entry.entity));
+  }
+
+  /** True when a record other than itself still points to this one. */
+  isReferenced(kind: Kind, id: string): boolean {
+    const shape: Shape = KINDS[kind];
+    this.references ??= this.sql
+      .all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'table'")
+      .flatMap(({ name }) =>
+        this.sql
+          .all<{ table: string; from: string }>(`SELECT "table", "from" FROM pragma_foreign_key_list('${name}')`)
+          .map((key) => ({ to: key.table, table: name, column: key.from })),
+      );
+    return this.references.some(
+      ({ to, table, column }) =>
+        to === shape.table &&
+        shape.parts[table] !== column &&
+        this.sql.one(`SELECT 1 FROM ${table} WHERE ${column} = ?`, id) !== undefined,
+    );
   }
 
   private record(kind: Kind, id: string, at: Instant, deleted: boolean, origin: string | null): void {

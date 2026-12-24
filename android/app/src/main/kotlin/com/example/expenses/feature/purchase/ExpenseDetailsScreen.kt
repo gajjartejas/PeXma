@@ -37,6 +37,7 @@ import com.example.expenses.core.ui.LedgerIcons
 import com.example.expenses.core.ui.components.AmountTone
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
 import com.example.expenses.core.ui.components.LedgerRow
@@ -122,7 +123,7 @@ fun ExpenseDetailsScreen(nav: NavController, expenseId: String) {
         item {
             SummaryCard {
                 Text("Net cost", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                Text(fmt(summary.netCostMinor), style = MaterialTheme.typography.displaySmall)
+                FitText(fmt(summary.netCostMinor), MaterialTheme.typography.displaySmall)
                 SummaryLine("Paid", fmt(summary.paidMinor))
                 if (summary.correctionsMinor != 0L) SummaryLine("Corrections", fmt(summary.correctionsMinor, SignStyle.ALWAYS))
                 if (summary.chargesMinor != 0L) SummaryLine("Fees and tax", fmt(summary.chargesMinor, SignStyle.ALWAYS))

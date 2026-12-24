@@ -60,7 +60,7 @@ fun ArchiveExpenseScreen(nav: NavController, expenseId: String) {
         snackbar = submitter.snackbar,
         bottomBar = {
             BottomActionBar {
-                SecondaryButton("Cancel", onClick = { nav.popBackStack() }, modifier = Modifier.weight(1f))
+                SecondaryButton("Cancel", onClick = { nav.popBackStack() }, modifier = Modifier.weight(0.6f))
                 if (expense.isArchived) {
                     PrimaryButton(
                         "Restore expense", icon = Icons.Outlined.Unarchive, busy = submitter.busy, modifier = Modifier.weight(1f),

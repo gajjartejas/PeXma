@@ -6,14 +6,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DisplayMode
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,11 +26,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.example.expenses.LocalAppContainer
 import com.example.expenses.core.model.TransactionType
 import com.example.expenses.core.time.DateRange
 import com.example.expenses.core.time.LedgerDates
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.EmptyState
@@ -65,7 +65,6 @@ import com.example.expenses.reporting.QuickFilter
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 fun NavController.openActivity(row: ActivityRow) {
     if (row.event.type == TransactionType.PURCHASE && row.expenseId != null) navigate(ExpenseDetailsRoute(row.expenseId))
@@ -89,11 +88,7 @@ fun HomeScreen(nav: NavController) {
         context = "${LedgerDates.range(range)} · posted, in ${settings.reportingCurrency}",
         actions = { IconButton(onClick = { nav.navigate(SearchRoute) }) { Icon(Icons.Outlined.Search, contentDescription = "Search expenses") } },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(AddExpenseGraph()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add expense") },
-            )
+            AddButton("Add expense", onClick = { nav.navigate(AddExpenseGraph()) })
         },
     ) {
         item(key = "range") { RangeFields(range, onOpen = { nav.navigate(DateRangeRoute) }) }

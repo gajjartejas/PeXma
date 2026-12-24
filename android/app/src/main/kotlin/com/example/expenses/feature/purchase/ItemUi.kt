@@ -33,7 +33,7 @@ import com.example.expenses.core.model.ExpenseNecessity
 import com.example.expenses.core.model.ExpensePredictability
 import com.example.expenses.core.model.ItemCategoryType
 import com.example.expenses.core.model.MeasurementUnit
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
+import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.LedgerTextField
 import com.example.expenses.core.ui.components.Option
 import com.example.expenses.core.ui.components.PairedFields
@@ -67,7 +67,7 @@ fun ItemFields(line: DraftLine, onChange: (DraftLine) -> Unit, snapshot: LedgerS
         LedgerTextField(line.name, { onChange(line.copy(name = it)) }, "Item name", error = nameError, capitalization = KeyboardCapitalization.Words)
         LedgerTextField(line.company, { onChange(line.copy(company = it)) }, "Brand or company", capitalization = KeyboardCapitalization.Words)
         Text("Item type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        ChoiceChipsFlow(ItemCategoryType.entries, setOf(ItemCategoryType.valueOf(line.itemType)), { it.label }, { onChange(line.copy(itemType = it.name)) })
+        ChoiceChips(ItemCategoryType.entries, setOf(ItemCategoryType.valueOf(line.itemType)), { it.label }, { onChange(line.copy(itemType = it.name)) })
         PickerField(
             label = "Catalog category",
             options = categoryOptions(snapshot, includeNone = "None"),
@@ -113,7 +113,7 @@ fun ClassificationPickers(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Necessity", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val options: List<ExpenseNecessity?> = (if (allowUnset) listOf<ExpenseNecessity?>(null) else emptyList()) + ExpenseNecessity.entries
-        ChoiceChipsFlow(options, setOf(necessity), { it?.label ?: "Not set" }, onNecessity)
+        ChoiceChips(options, setOf(necessity), { it?.label ?: "Not set" }, onNecessity)
         if (!allowUnset || necessity != null) {
             PairedFields {
                 PickerField("Frequency", ExpenseFrequency.entries.map { Option(it, it.label) }, frequency, onFrequency, Modifier.weight(1f))

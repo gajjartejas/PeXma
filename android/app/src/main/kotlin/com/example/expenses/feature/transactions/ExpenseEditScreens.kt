@@ -1,5 +1,6 @@
 package com.example.expenses.feature.transactions
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,10 +49,10 @@ import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.components.AmountField
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ChoiceChips
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
 import com.example.expenses.core.ui.components.DateField
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.ErrorBanner
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -65,6 +66,7 @@ import com.example.expenses.core.ui.components.PrimaryButton
 import com.example.expenses.core.ui.components.RowGroup
 import com.example.expenses.core.ui.components.SectionHeader
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SummaryFigure
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.data.LedgerSnapshot
 import com.example.expenses.feature.common.rememberEngine
@@ -179,7 +181,7 @@ private fun EditExpenseForm(nav: NavController, engine: SpendingEngine, expense:
         }
 
         SectionHeader("Categories")
-        ChoiceChipsFlow(
+        ChoiceChips(
             options = categoryIds,
             selected = categories.toSet(),
             label = { snapshot.categoryPath(it) },
@@ -326,7 +328,7 @@ private fun SplitCategoriesForm(nav: NavController, engine: SpendingEngine, purc
         val colors = LedgerTheme.colors
         SummaryCard {
             Text("Purchase amount", style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-            Text(MoneyFormatter.format(purchase.amountMinor, currency), style = MaterialTheme.typography.displaySmall)
+            FitText(MoneyFormatter.format(purchase.amountMinor, currency), MaterialTheme.typography.displaySmall)
             SummaryPair(
                 "Shares total" to MoneyFormatter.format(sum, currency),
                 (if (remaining >= 0) "Remaining" else "Over by") to MoneyFormatter.format(abs(remaining), currency),
@@ -336,13 +338,13 @@ private fun SplitCategoriesForm(nav: NavController, engine: SpendingEngine, purc
         SectionHeader("Shares")
         rows.forEachIndexed { index, row ->
             val error = parsed[index].second?.takeIf { attempted || row.amount.isNotBlank() }
-            Row(verticalAlignment = Alignment.Top) {
+            // The category has the whole width, so a long name such as "Household shopping › Electronics" stays readable.
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PickerField(
                     "Category",
                     categoryIds.map { Option(it, snapshot.categoryPath(it)) },
                     row.categoryId,
                     { id -> update(index) { it.copy(categoryId = id) } },
-                    Modifier.weight(1.3f),
                     placeholder = "Choose",
                     error = when {
                         row.categoryId != null && row.categoryId in duplicates -> "Used twice"
@@ -350,13 +352,14 @@ private fun SplitCategoriesForm(nav: NavController, engine: SpendingEngine, purc
                         else -> null
                     },
                 )
-                Spacer(Modifier.width(12.dp))
-                AmountField(
-                    row.amount, { text -> update(index) { it.copy(amount = text) } }, currency, "Amount",
-                    Modifier.weight(1f), error = error,
-                )
-                IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = rows.size > 1, modifier = Modifier.padding(top = 4.dp)) {
-                    Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = "Remove share ${index + 1}")
+                Row(verticalAlignment = Alignment.Top) {
+                    AmountField(
+                        row.amount, { text -> update(index) { it.copy(amount = text) } }, currency, "Amount",
+                        Modifier.weight(1f), error = error,
+                    )
+                    IconButton(onClick = { rows = rows.filterIndexed { i, _ -> i != index } }, enabled = rows.size > 1, modifier = Modifier.padding(start = 4.dp, top = 12.dp)) {
+                        Icon(Icons.Outlined.RemoveCircleOutline, contentDescription = "Remove share ${index + 1}")
+                    }
                 }
             }
         }

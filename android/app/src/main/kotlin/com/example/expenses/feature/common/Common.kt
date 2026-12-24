@@ -1,5 +1,6 @@
 package com.example.expenses.feature.common
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.expenses.AppContainer
@@ -38,9 +40,12 @@ import com.example.expenses.core.time.DateRange
 import com.example.expenses.core.time.LedgerDates
 import com.example.expenses.core.ui.LedgerIcons
 import com.example.expenses.core.ui.components.AmountTone
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.LedgerRow
 import com.example.expenses.core.ui.components.PairedFields
 import com.example.expenses.core.ui.components.SummaryCard
+import com.example.expenses.core.ui.components.SummaryFigure
+import com.example.expenses.core.ui.components.ValueField
 import com.example.expenses.core.ui.theme.LedgerTheme
 import com.example.expenses.data.AppSettings
 import com.example.expenses.data.userMessage
@@ -48,11 +53,11 @@ import com.example.expenses.reporting.ActivityRow
 import com.example.expenses.reporting.Movement
 import com.example.expenses.reporting.SpendingEngine
 import com.example.expenses.reporting.SpendingTotal
+import java.time.LocalDate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.time.LocalDate
 
 @Composable
 fun rememberEngine(): SpendingEngine? = LocalAppContainer.current.engine.collectAsStateWithLifecycle().value
@@ -182,18 +187,9 @@ fun RangeFields(range: DateRange, onOpen: () -> Unit, modifier: Modifier = Modif
 
 @Composable
 private fun RangeField(label: String, date: LocalDate, onOpen: () -> Unit, modifier: Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    LaunchedEffect(interaction) { interaction.interactions.collect { if (it is PressInteraction.Release) onOpen() } }
-    OutlinedTextField(
-        value = LedgerDates.day(date),
-        onValueChange = {},
-        readOnly = true,
-        label = { Text(label) },
-        trailingIcon = { Icon(Icons.Outlined.CalendarMonth, contentDescription = "Choose dates") },
-        singleLine = true,
-        interactionSource = interaction,
-        shape = MaterialTheme.shapes.extraSmall,
-        modifier = modifier,
+    ValueField(
+        label, LedgerDates.day(date), Icons.Outlined.CalendarMonth, open = false,
+        modifier = modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Choose dates", role = Role.Button, onClick = onOpen),
     )
 }
 
@@ -203,23 +199,14 @@ fun NetSpendingCard(total: SpendingTotal, label: String = "Net spending", onInco
     val colors = LedgerTheme.colors
     SummaryCard {
         Text(label, style = MaterialTheme.typography.labelLarge, color = colors.onSummarySurfaceVariant)
-        Text(
+        FitText(
             MoneyFormatter.format(total.netMinor, total.currency),
-            style = MaterialTheme.typography.displaySmall,
+            MaterialTheme.typography.displaySmall,
             color = colors.onSummarySurface,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            Column(Modifier.weight(1f)) {
-                Text("Spent", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                Text(MoneyFormatter.format(total.chargesMinor, total.currency), style = MaterialTheme.typography.bodyLarge)
-            }
-            Column(Modifier.weight(1f)) {
-                Text("Cashback and refunds", style = MaterialTheme.typography.labelMedium, color = colors.onSummarySurfaceVariant)
-                Text(
-                    if (total.creditsMinor == 0L) MoneyFormatter.format(0, total.currency) else MoneyFormatter.format(-total.creditsMinor, total.currency),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
+            SummaryFigure("Spent", MoneyFormatter.format(total.chargesMinor, total.currency), Modifier.weight(1f))
+            SummaryFigure("Cashback and refunds", MoneyFormatter.format(-total.creditsMinor, total.currency), Modifier.weight(1f))
         }
         if (total.isIncomplete) {
             Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

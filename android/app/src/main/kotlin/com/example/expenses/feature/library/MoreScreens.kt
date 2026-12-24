@@ -41,7 +41,7 @@ import com.example.expenses.LocalAppContainer
 import com.example.expenses.core.model.RecurringExpenseStatus
 import com.example.expenses.core.model.ValuationStatus
 import com.example.expenses.core.time.DateRange
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
+import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.GroupDivider
@@ -53,6 +53,7 @@ import com.example.expenses.core.ui.components.Option
 import com.example.expenses.core.ui.components.PickerField
 import com.example.expenses.core.ui.components.RowGroup
 import com.example.expenses.core.ui.components.SectionHeader
+import com.example.expenses.core.ui.components.SwitchRow
 import com.example.expenses.core.ui.components.currencyOptions
 import com.example.expenses.core.ui.theme.ThemeMode
 import com.example.expenses.data.ExampleLedger
@@ -71,11 +72,11 @@ import com.example.expenses.navigation.PendingConversionsRoute
 import com.example.expenses.navigation.RecurringRoute
 import com.example.expenses.navigation.SettingsRoute
 import com.example.expenses.navigation.SyncRoute
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 private data class MoreRow(val title: String, val supporting: String, val icon: ImageVector, val route: Any)
 
@@ -89,6 +90,7 @@ fun MoreScreen(nav: NavController) {
     var confirmExample by rememberSaveable { mutableStateOf(false) }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
+    val exampleLoaded = remember(snapshot) { ExampleLedger.isLoaded(snapshot) }
     val sections = remember(snapshot, settings.reportingCurrency) {
         val activeBudgets = snapshot.budgets.count { it.isActive && !it.isArchived }
         val activeSchedules = snapshot.recurring.count { it.status == RecurringExpenseStatus.ACTIVE }
@@ -152,8 +154,8 @@ fun MoreScreen(nav: NavController) {
             item(key = "g-debug") {
                 RowGroup {
                     LedgerRow(
-                        title = "Load example ledger",
-                        subtitle = "Debug builds only · the October 2026 reference purchase and more",
+                        title = if (exampleLoaded) "Remove example ledger" else "Load example ledger",
+                        subtitle = if (exampleLoaded) "Deletes the example records. Your own records stay." else "Test builds only · the October 2026 reference purchase and more",
                         icon = Icons.Outlined.Science,
                         trailing = { if (submitter.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) else Chevron() },
                         onClick = { if (!submitter.busy) confirmExample = true },
@@ -163,7 +165,21 @@ fun MoreScreen(nav: NavController) {
         }
     }
 
-    if (confirmExample) {
+    if (confirmExample && exampleLoaded) {
+        ConfirmDialog(
+            title = "Remove example ledger?",
+            body = "Deletes the example purchases, accounts, merchants, items, budget and schedule for good, with their history and any balances recorded for those accounts. " +
+                "Your own records stay, and so does an example account, merchant or item that they use.",
+            confirmText = "Remove example",
+            onConfirm = {
+                confirmExample = false
+                submitter.run({ ExampleLedger.remove(ledger, sync.replica) }) { kept ->
+                    submitter.message(if (kept.isEmpty()) "Example ledger removed" else "Example removed. Kept, because your records use them: ${kept.joinToString()}")
+                }
+            },
+            onDismiss = { confirmExample = false },
+        )
+    } else if (confirmExample) {
         ConfirmDialog(
             title = "Load example ledger?",
             body = "Adds the October 2026 reference purchase: a ₹799 mouse and a ₹599 keyboard (₹1,398 paid) with a linked ₹5 cashback, " +
@@ -223,7 +239,7 @@ fun SettingsScreen(nav: NavController) {
         item(key = "theme") {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Theme", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceChipsFlow(
+                ChoiceChips(
                     options = ThemeMode.entries,
                     selected = setOf(settings.themeMode),
                     label = { it.label },

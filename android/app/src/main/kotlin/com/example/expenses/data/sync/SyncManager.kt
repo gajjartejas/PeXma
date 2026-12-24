@@ -84,7 +84,7 @@ class SyncManager(
     private val _running = MutableStateFlow(false)
     val running: StateFlow<Boolean> = _running.asStateFlow()
     private val lock = Mutex()
-    private val replica = SyncReplica(db, driver)
+    val replica = SyncReplica(db, driver)
 
     private val files = object : SyncFiles {
         private fun attachments() = db.syncQueries.attachmentFiles().executeAsList()

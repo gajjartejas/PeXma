@@ -26,6 +26,9 @@ class SyncError(message: String, val kind: Kind) : Exception(message) {
 
         /** The password was wrong or this phone's access was removed. */
         SIGNED_OUT,
+
+        /** A change refers to a record that another device deleted. Taking the server's changes first settles it. */
+        MISSING_RECORD,
         REFUSED,
     }
 }
@@ -128,6 +131,7 @@ class SyncServer(private val address: String, private val token: String?) {
         }.getOrNull()
         throw when (code) {
             401 -> SyncError(reason ?: "This phone is not signed in", SyncError.Kind.SIGNED_OUT)
+            409 -> SyncError(reason ?: "A change refers to something the server does not have", SyncError.Kind.MISSING_RECORD)
             429 -> SyncError("Too many attempts. Wait 15 minutes and try again.", SyncError.Kind.REFUSED)
             in 300..399, 404 -> notALedger()
             in 500..599 -> SyncError("The server is not available right now", SyncError.Kind.OFFLINE)
@@ -185,18 +189,22 @@ class SyncClient(
         }
 
         // Send first, so that whatever comes back already takes this device's changes into account.
-        val outgoing = replica.unsent()
-        val incoming = ArrayList<Change>()
-        for (part in outgoing.chunked(chunk)) {
-            incoming += server.post<Push, Push>("/api/changes", Push(part.map { replica.read(it).movedBy(offset) })).changes
+        var outgoing = replica.unsent()
+        var answers = trySending(outgoing, offset)
+        var tries = 0
+        while (answers == null) {
+            if (tries++ == 3) throw SyncError("Another device keeps changing the same records. Trying again later.", SyncError.Kind.OFFLINE)
+            // Another device deleted a record that one made here uses. Receiving the deletion marks it to be sent again.
+            val pages = collect()
+            replica.receive(pages.changes.map { it.movedBy(-offset) }, pages.last.cursor, replica.sent)
+            outgoing = replica.unsent()
+            answers = trySending(outgoing, offset)
         }
+        val incoming = ArrayList(answers)
         whileSyncing()
-        var page = page(replica.cursor)
-        incoming += page.changes
-        while (page.more) {
-            page = page(page.cursor)
-            incoming += page.changes
-        }
+        val pages = collect()
+        incoming += pages.changes
+        val page = pages.last
         val sentUpTo = outgoing.maxOfOrNull { it.seq } ?: replica.sent
         val received = replica.receive(incoming.map { it.movedBy(-offset) }, page.cursor, sentUpTo)
 
@@ -215,6 +223,29 @@ class SyncClient(
             server.download(file.id, file.target, file.checksum).also { if (it) files.arrived(file) }
         }
         return Result(received, outgoing.size, downloaded, notSent)
+    }
+
+    /** Sends changes in parts. Returns the server's versions of those it did not take, or null when one needs a record the server lost. */
+    private fun trySending(changes: List<SyncReplica.Unsent>, offset: Long): List<Change>? = try {
+        changes.chunked(chunk).flatMap { part ->
+            server.post<Push, Push>("/api/changes", Push(part.map { replica.read(it).movedBy(offset) })).changes
+        }
+    } catch (error: SyncError) {
+        if (error.kind == SyncError.Kind.MISSING_RECORD) null else throw error
+    }
+
+    private class Pages(val changes: List<Change>, val last: Page)
+
+    /** Everything the server has that this device has not read. */
+    private fun collect(): Pages {
+        val changes = ArrayList<Change>()
+        var page = page(replica.cursor)
+        changes += page.changes
+        while (page.more) {
+            page = page(page.cursor)
+            changes += page.changes
+        }
+        return Pages(changes, page)
     }
 
     private fun page(after: Long): Page = server.get("/api/changes?after=$after")

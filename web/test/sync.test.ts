@@ -1,4 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Sql } from '../src/db/sql.js';
 import { CATEGORY } from '../src/ledger/seed.js';
@@ -6,6 +8,7 @@ import type { LedgerWriter } from '../src/ledger/writer.js';
 import { newId } from '../src/ledger/writer.js';
 import { Engine } from '../src/reporting/engine.js';
 import { Snapshot } from '../src/reporting/snapshot.js';
+import { EXAMPLE_IDS } from '../src/sync/example.js';
 import { now } from '../src/time.js';
 import { dump, Phone } from './phone.js';
 import { PASSWORD, TestServer } from './server.js';
@@ -372,6 +375,51 @@ describe('who may sync', () => {
     ).toBe(401);
     const phone = await new Phone(server).connect();
     expect((await phone.call('/', null, 'GET')).url).toMatch(/\/login$/);
+  });
+
+  it('deletes only the example ledger, and never what a real record uses', async () => {
+    const shared = JSON.parse(readFileSync(join(import.meta.dirname, '../../shared/example-ids.json'), 'utf8')) as Record<
+      string,
+      string[]
+    >;
+    expect([...EXAMPLE_IDS].sort()).toEqual(Object.values(shared).flat().sort());
+
+    const { writer, sql } = server.context;
+    const [used = '', unused = ''] = shared['payment_source'] ?? [];
+    const account = (id: string, name: string) =>
+      writer.saveSource({
+        id,
+        name,
+        type: 'BANK_ACCOUNT',
+        currency: 'INR',
+        openingBalance: 0,
+        institution: null,
+        lastFour: null,
+        creditLimit: null,
+        billDay: null,
+        dueDay: null,
+        description: null,
+        status: 'ACTIVE',
+      });
+    account(used, 'Example in use');
+    account(unused, 'Example');
+    const real = account(newId(), 'Real');
+    buy(writer, used, 'Mine', 1000);
+    const example = sql.one<{ id: string }>('SELECT id FROM audit_log WHERE entity_id = ?', unused)?.id ?? '';
+    const kept = sql.one<{ id: string }>('SELECT id FROM audit_log WHERE entity_id = ?', real)?.id ?? '';
+    const phone = await new Phone(server).connect();
+    const remove = async (kind: string, id: string) =>
+      phone.call('/api/changes', { changes: [{ kind, id, changedAt: new Date(Date.now() + 1000).toISOString(), data: null }] });
+    await pause();
+    expect((await remove('payment_source', real)).status).toBe(400);
+    expect((await remove('audit', kept)).status).toBe(400);
+    expect((await remove('audit', example)).status).toBe(200);
+    expect((await remove('payment_source', unused)).status).toBe(200);
+    expect(await (await remove('payment_source', used)).json()).toMatchObject({
+      changes: [{ id: used, data: { row: { name: 'Example in use' } } }],
+    });
+    expect(sql.all('SELECT name FROM payment_source ORDER BY name')).toEqual([{ name: 'Example in use' }, { name: 'Real' }]);
+    expect(sql.all('PRAGMA foreign_key_check')).toEqual([]);
   });
 
   it('refuses malformed changes and keeps the ledger as it was', async () => {

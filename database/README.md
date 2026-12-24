@@ -36,6 +36,8 @@ The application’s ledger writer must check rules involving several rows inside
 
 The server compares `changed_at`. The newest change wins and replaces the whole record, and devices take the server’s answer. Default categories and settings that nobody has edited keep the time `1970-01-01T00:00:00.000Z`, so a new installation never replaces a saved change. `app_setting` holds the reporting currency and time zone, which every device must share to show the same totals.
 
+Accounts, expenses and payments are archived, never deleted, and the server refuses to delete them. The only exception is the example ledger, whose fixed IDs are listed in [example-ids.json](../shared/example-ids.json). A record that another one still refers to stays on every device.
+
 ## Worked postings
 
 | Event | Account movement | Budget effect |

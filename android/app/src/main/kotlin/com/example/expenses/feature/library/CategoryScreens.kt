@@ -21,7 +21,6 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,8 +44,9 @@ import com.example.expenses.core.model.Category
 import com.example.expenses.core.model.CategoryType
 import com.example.expenses.core.model.EntityType
 import com.example.expenses.core.ui.LedgerIcons
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
-import com.example.expenses.core.ui.components.ChoiceChipsFlow
+import com.example.expenses.core.ui.components.ChoiceChips
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.EmptyState
 import com.example.expenses.core.ui.components.FormScaffold
@@ -152,11 +152,7 @@ fun CategoriesScreen(nav: NavController) {
         context = "${model.activeCount} active · ${model.archived.size} archived",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(EditCategoryRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add category") },
-            )
+            AddButton("Add category", onClick = { nav.navigate(EditCategoryRoute()) })
         },
     ) {
         item(key = "about") {
@@ -325,7 +321,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
         LedgerTextField(name, { name = it }, "Name", error = nameError, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ChoiceChipsFlow(CategoryType.entries, setOf(type), { it.label }, { type = it })
+            ChoiceChips(CategoryType.entries, setOf(type), { it.label }, { type = it })
             Text(typeHint(type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         PickerField(
@@ -345,15 +341,15 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                SecondaryButton("Add subcategory", onClick = { nav.navigate(EditCategoryRoute(parentId = id)) }, icon = Icons.Outlined.Add, modifier = Modifier.weight(1f))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SecondaryButton("Add subcategory", onClick = { nav.navigate(EditCategoryRoute(parentId = id)) }, icon = Icons.Outlined.Add)
                 if (existing.isArchived) {
                     SecondaryButton(
-                        "Restore", icon = Icons.Outlined.Unarchive, modifier = Modifier.weight(1f),
+                        "Restore", icon = Icons.Outlined.Unarchive,
                         onClick = { submitter.run({ ledger.records { setCategoryArchived(id, false) } }) { submitter.message("${existing.name} restored") } },
                     )
                 } else {
-                    SecondaryButton("Archive", icon = Icons.Outlined.Archive, onClick = { confirmArchive = true }, modifier = Modifier.weight(1f))
+                    SecondaryButton("Archive", icon = Icons.Outlined.Archive, onClick = { confirmArchive = true })
                 }
             }
         }

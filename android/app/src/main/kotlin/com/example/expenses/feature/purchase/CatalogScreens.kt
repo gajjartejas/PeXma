@@ -28,6 +28,7 @@ import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.DetailRow
 import com.example.expenses.core.ui.components.EmptyState
+import com.example.expenses.core.ui.components.FitText
 import com.example.expenses.core.ui.components.FormScaffold
 import com.example.expenses.core.ui.components.GroupDivider
 import com.example.expenses.core.ui.components.InfoBanner
@@ -84,7 +85,7 @@ fun CatalogItemScreen(nav: NavController, itemId: String) {
             item {
                 SummaryCard {
                     Text("Last unit price", style = MaterialTheme.typography.labelLarge, color = LedgerTheme.colors.onSummarySurfaceVariant)
-                    Text(line.unitPriceMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") } ?: "—", style = MaterialTheme.typography.displaySmall)
+                    FitText(line.unitPriceMinor?.let { MoneyFormatter.format(it, line.currency ?: "INR") } ?: "—", MaterialTheme.typography.displaySmall)
                     Text("Bought ${purchases.size} time${if (purchases.size == 1) "" else "s"} · last on ${LedgerDates.day(expense.date)}", style = MaterialTheme.typography.bodyMedium)
                 }
             }

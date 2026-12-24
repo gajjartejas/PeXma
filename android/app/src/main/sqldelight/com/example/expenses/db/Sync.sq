@@ -40,3 +40,6 @@ SELECT id FROM balance_snapshot WHERE id <> :id AND payment_source_id = :source 
 
 attachmentFiles:
 SELECT id, local_path, checksum, thumbnail_path FROM attachment;
+
+linksOf:
+SELECT id FROM transaction_relationship WHERE source_transaction_id = :transaction OR target_transaction_id = :transaction;

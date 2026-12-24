@@ -1,5 +1,6 @@
 package com.example.expenses.feature.library
 
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
@@ -23,7 +23,6 @@ import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
@@ -53,6 +52,7 @@ import com.example.expenses.LocalAppContainer
 import com.example.expenses.core.model.AttachmentType
 import com.example.expenses.core.model.EntityType
 import com.example.expenses.core.money.MoneyFormatter
+import com.example.expenses.core.ui.components.AddButton
 import com.example.expenses.core.ui.components.BottomActionBar
 import com.example.expenses.core.ui.components.ConfirmDialog
 import com.example.expenses.core.ui.components.EmptyState
@@ -70,6 +70,7 @@ import com.example.expenses.core.ui.components.StatusPill
 import com.example.expenses.feature.common.rememberEngine
 import com.example.expenses.feature.common.rememberStableId
 import com.example.expenses.feature.common.rememberSubmitter
+import com.example.expenses.feature.purchase.SavedAttachment
 import com.example.expenses.ledger.DraftAttachment
 import com.example.expenses.ledger.PlatformDraft
 import com.example.expenses.navigation.AuditHistoryRoute
@@ -77,6 +78,7 @@ import com.example.expenses.navigation.EditMerchantRoute
 import com.example.expenses.reporting.SpendingEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 /** Purchases at one merchant: how many, and the amount paid in each purchase currency. */
 internal data class MerchantStats(val purchases: Int, val paidByCurrency: Map<String, Long>) {
@@ -127,11 +129,7 @@ fun MerchantsScreen(nav: NavController) {
         context = "${plural(activeCount, "merchant")} · sellers, platforms and service providers",
         onBack = { nav.popBackStack() },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { nav.navigate(EditMerchantRoute()) },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Add merchant") },
-            )
+            AddButton("Add merchant", onClick = { nav.navigate(EditMerchantRoute()) })
         },
     ) {
         item(key = "search") {
@@ -207,19 +205,25 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
     val submitter = rememberSubmitter()
     val scope = rememberCoroutineScope()
     val newId = rememberStableId()
-    var logoDraft by remember { mutableStateOf<DraftAttachment?>(null) }
+    var savedLogo by rememberSaveable { mutableStateOf<String?>(null) }
+    var logoDraft by remember { mutableStateOf(savedLogo?.let { Json.decodeFromString<SavedAttachment>(it).toDraft() }) }
+    fun keepLogo(draft: DraftAttachment?) {
+        logoDraft = draft
+        savedLogo = draft?.let { Json.encodeToString(SavedAttachment.of(it)) }
+    }
     var removeLogo by rememberSaveable { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var saved by remember { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
 
-    // A picked logo that was never saved is deleted when the screen goes away.
+    // A picked logo that was never saved is deleted when the screen closes, but not when the phone is only rotated.
+    val activity = LocalActivity.current
     val pendingDraft by rememberUpdatedState(logoDraft)
     val wasSaved by rememberUpdatedState(saved)
     DisposableEffect(Unit) {
         onDispose {
             val draft = pendingDraft
-            if (!wasSaved && draft != null) container.scope.launch { container.files.discard(listOf(draft)) }
+            if (!wasSaved && draft != null && activity?.isChangingConfigurations != true) container.scope.launch { container.files.discard(listOf(draft)) }
         }
     }
 
@@ -243,7 +247,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
                 }
                 else -> {
                     logoDraft?.let { container.files.discard(listOf(it)) }
-                    logoDraft = imported
+                    keepLogo(imported)
                     removeLogo = false
                 }
             }
@@ -290,7 +294,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
             val result = ledger.records { savePlatform(platform) }
             if (result.isFailure && logo != null) {
                 files.discard(listOf(logo))
-                logoDraft = null
+                keepLogo(null)
             }
             result
         }) {
@@ -363,7 +367,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
                     if (logoPath != null) {
                         TextButton(onClick = {
                             logoDraft?.let { d -> scope.launch { container.files.discard(listOf(d)) } }
-                            logoDraft = null
+                            keepLogo(null)
                             removeLogo = existing?.logoAttachmentId != null
                         }) { Text("Remove") }
                     }
