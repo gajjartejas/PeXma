@@ -28,6 +28,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.gajjartejas.expenses.feature.library.RestoreNotice
 import kotlin.reflect.KClass
 
 enum class TopLevel(val label: String, val icon: ImageVector, val route: Any, val routeClass: KClass<*>) {
@@ -63,6 +64,7 @@ fun ExpensesNavigation(nav: NavHostController = rememberNavController()) {
             appGraph(nav)
         }
     }
+    RestoreNotice()
 }
 
 /** Five labels share the bar's width, so their text grows only slightly; at full size they would break mid-word. */

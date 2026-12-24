@@ -203,7 +203,7 @@ describe('settings', () => {
     const queue = ['/'];
     for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
       const key = path.replace(/([?&])back=[^&]*/, '');
-      if (seen.has(key) || path.startsWith('/backup') || path.startsWith('/show')) continue;
+      if (seen.has(key) || /^\/(backup|export\/download)/.test(path) || path.startsWith('/show')) continue;
       seen.add(key);
       const page = await web.get(path);
       expect(page.status, path).toBe(200);

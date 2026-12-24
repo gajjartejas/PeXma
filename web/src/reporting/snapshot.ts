@@ -510,12 +510,17 @@ export class Snapshot {
     return (categoryId === null ? undefined : this.category.get(categoryId)?.name) ?? 'Uncategorized';
   }
 
+  /** Links from a reward, refund, correction or charge to what it belongs to. */
+  parentLinks(eventId: string): readonly M.Link[] {
+    return (this.linksFrom.get(eventId) ?? NONE).filter((link) => PARENT_LINKS.has(link.type));
+  }
+
   /** The purchase behind an event: the one a reward, refund or correction points to, through a reversal if needed. */
   relatedPurchase(eventId: string, depth = 0): M.Tx | undefined {
     const event = this.event.get(eventId);
     if (!event || depth > 4) return undefined;
     if (event.type === 'PURCHASE') return event;
-    const parent = this.linksFrom.get(eventId)?.find((link) => PARENT_LINKS.has(link.type));
+    const [parent] = this.parentLinks(eventId);
     return parent && this.relatedPurchase(parent.target_transaction_id, depth + 1);
   }
 

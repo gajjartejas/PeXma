@@ -64,7 +64,10 @@ ${ui.section('Records')}${ui.group(
   }),
   ui.row({ title: 'Audit history', sub: 'Every recorded change', icon: 'history', href: '/history' }),
 )}
-${ui.section('App')}${ui.group(ui.row({ title: 'Settings', sub: 'Theme, currency, phones, backup and password', icon: 'settings', href: '/settings' }))}
+${ui.section('App')}${ui.group(
+  ui.row({ title: 'Export', sub: 'Spreadsheets, documents and database in one file', icon: 'download', href: '/export' }),
+  ui.row({ title: 'Settings', sub: 'Theme, currency, phones, backup and password', icon: 'settings', href: '/settings' }),
+)}
 ${postButton(view, '/logout', 'Sign out', { icon: 'logout' })}`,
     });
   });

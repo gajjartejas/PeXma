@@ -150,8 +150,8 @@ export const chips = (
       })}>${text}</label>`,
   )}</fieldset>`;
 
-export const toggle = (v: Values, name: string, label: string, hint?: string): Html =>
-  html`<label class="switch"><input${attrs({ type: 'checkbox', name, value: '1', checked: v.has(name, '1') })}><span>${label}${hint && html`<small class="label">${hint}</small>`}</span></label>`;
+export const toggle = (v: Values, name: string, label: string, hint?: string, redraw = false): Html =>
+  html`<label class="switch"><input${attrs({ type: 'checkbox', name, value: '1', checked: v.has(name, '1'), 'data-redraw': redraw })}><span>${label}${hint && html`<small class="label">${hint}</small>`}</span></label>`;
 
 export const pair = (...fields: readonly Content[]): Html => html`<div class="pair">${fields}</div>`;
 export const hidden = (name: string, value: string): Html => html`<input type="hidden" name="${name}" value="${value}">`;

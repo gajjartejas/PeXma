@@ -15,6 +15,7 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Settings
@@ -65,6 +66,7 @@ import com.gajjartejas.expenses.navigation.ArchivedExpensesRoute
 import com.gajjartejas.expenses.navigation.AuditHistoryRoute
 import com.gajjartejas.expenses.navigation.BudgetsRoute
 import com.gajjartejas.expenses.navigation.CategoriesRoute
+import com.gajjartejas.expenses.navigation.ExportRoute
 import com.gajjartejas.expenses.navigation.ItemCatalogRoute
 import com.gajjartejas.expenses.navigation.MerchantsRoute
 import com.gajjartejas.expenses.navigation.PaymentMethodsRoute
@@ -122,6 +124,7 @@ fun MoreScreen(nav: NavController) {
                 MoreRow("Audit history", "Every recorded change, newest first", Icons.Outlined.History, AuditHistoryRoute()),
             ),
             "App" to listOf(
+                MoreRow("Export and restore", "Spreadsheets, documents and a full backup in one file", Icons.Outlined.SaveAlt, ExportRoute),
                 MoreRow("Settings and appearance", "Theme, reporting currency, time zone and sync", Icons.Outlined.Settings, SettingsRoute),
             ),
         )

@@ -31,8 +31,7 @@ function formatter(zone: string): Intl.DateTimeFormat {
   return value;
 }
 
-/** The wall-clock time in a zone, expressed as if it were UTC milliseconds. */
-function wallClock(ms: number, zone: string): number {
+function readClock(ms: number, zone: string): number {
   const parts: Record<string, number> = {};
   for (const part of formatter(zone).formatToParts(ms)) parts[part.type] = Number(part.value);
   return Date.UTC(
@@ -43,6 +42,28 @@ function wallClock(ms: number, zone: string): number {
     parts['minute'] ?? 0,
     parts['second'] ?? 0,
   );
+}
+
+const MAX_DAYS = 20_000;
+const offsets = new Map<string, Map<number, number | null>>();
+
+/**
+ * The wall-clock time in a zone, expressed as if it were UTC milliseconds. Asking for it is slow, so the difference with
+ * UTC is kept for every day on which the clocks do not change.
+ */
+function wallClock(ms: number, zone: string): number {
+  const days = offsets.get(zone) ?? new Map<number, number | null>();
+  offsets.set(zone, days);
+  const day = Math.floor(ms / DAY);
+  let offset = days.get(day);
+  if (offset === undefined) {
+    const start = readClock(day * DAY, zone) - day * DAY;
+    const end = readClock((day + 1) * DAY, zone) - (day + 1) * DAY;
+    offset = start === end ? start : null;
+    if (days.size >= MAX_DAYS) days.clear();
+    days.set(day, offset);
+  }
+  return offset === null ? readClock(ms, zone) : Math.floor(ms / 1000) * 1000 + offset;
 }
 
 export function isZone(zone: string): boolean {

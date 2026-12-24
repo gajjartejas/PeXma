@@ -51,11 +51,14 @@ class TestServer private constructor(val address: String, private val process: P
 }
 
 /** A phone with its own ledger, signed in to a server. */
-class Phone(private val address: String, private val clock: Clock = Clock.System) {
-    val fixture = LedgerFixture()
+class Phone(
+    private val address: String,
+    private val clock: Clock = Clock.System,
+    val fixture: LedgerFixture = LedgerFixture(),
+    val folder: File = Files.createTempDirectory("phone").toFile(),
+    val token: String = SyncServer(address, null).signIn(PASSWORD, "Test phone"),
+) {
     val replica = SyncReplica(fixture.db, fixture.driver)
-    val folder: File = Files.createTempDirectory("phone").toFile()
-    val token = SyncServer(address, null).signIn(PASSWORD, "Test phone")
     private val files = object : SyncFiles {
         private fun rows() = fixture.db.syncQueries.attachmentFiles().executeAsList()
         override fun local(id: String) = rows().find { it.id == id }?.let { File(folder, it.local_path) }?.takeIf(File::exists)
@@ -75,9 +78,9 @@ class Phone(private val address: String, private val clock: Clock = Clock.System
 }
 
 /** Every synced table as text. Until someone edits a built-in record, its creation time differs per device. */
-private fun dump(driver: SqlDriver): String {
+fun dump(driver: SqlDriver, skip: Set<String> = emptySet()): String {
     val untouched = TestLedger.strings(driver, "SELECT record_id FROM sync_change WHERE changed_at < '1971'").map { it.single() }.toSet()
-    return TestLedger.strings(driver, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%' ORDER BY name").joinToString("\n") { (table) ->
+    return TestLedger.strings(driver, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE 'sync_%' ORDER BY name").filter { it.single() !in skip }.joinToString("\n") { (table) ->
         val columns = TestLedger.strings(driver, "SELECT name FROM pragma_table_info('$table')").map { it.single()!! }
         val rows = TestLedger.strings(driver, "SELECT ${columns.joinToString()} FROM $table", columns.size).map { row ->
             if (row.first() in untouched) row.filterIndexed { index, _ -> !columns[index].endsWith("ted_at") } else row

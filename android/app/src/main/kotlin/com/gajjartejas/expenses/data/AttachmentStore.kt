@@ -95,20 +95,22 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
         context.startActivity(Intent.createChooser(intent, record.fileName))
     }
 
-    /** A small copy for lists, or null when the file is not a picture this phone can read. A picture of any size is read in small. */
-    fun makeThumbnail(source: File, id: String): String? = runCatching {
+    /** A small copy for lists, or null when the file is not a picture this phone can read. */
+    fun makeThumbnail(source: File, id: String): String? = "thumbnails/$id.jpg".takeIf { makeThumbnail(source, file(it)) }
+
+    /** A picture of any size is read in small. */
+    fun makeThumbnail(source: File, target: File): Boolean = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(source.path, bounds)
         // By the shorter side, so that a long screenshot or a panorama does not shrink to a thread.
         var sample = 1
         while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= THUMBNAIL) sample *= 2
-        val decoded = BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return null
+        val decoded = BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
         val bitmap = upright(decoded, source)
-        val relative = "thumbnails/$id.jpg"
-        file(relative).apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+        target.apply { parentFile?.mkdirs() }.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 85, it) }
         bitmap.recycle()
-        relative
-    }.getOrNull()
+        true
+    }.getOrDefault(false)
 
     /** Cameras store a picture as the sensor saw it and note which way is up. */
     private fun upright(bitmap: Bitmap, source: File): Bitmap {

@@ -3,6 +3,7 @@ import type { Web } from '../web/http.js';
 import { accountRoutes } from './accounts.js';
 import { attachmentRoutes } from './attachments.js';
 import { expenseRoutes } from './expenses.js';
+import { exportRoutes } from './export.js';
 import { historyRoutes } from './history.js';
 import { homeRoutes } from './home.js';
 import { libraryRoutes } from './library.js';
@@ -24,6 +25,7 @@ export function pages(web: Web): Router {
   recurringRoutes(web, router);
   libraryRoutes(web, router);
   historyRoutes(web, router);
+  exportRoutes(web, router);
   settingsRoutes(web, router);
   return router;
 }

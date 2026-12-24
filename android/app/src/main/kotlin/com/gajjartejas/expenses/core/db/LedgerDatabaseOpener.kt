@@ -19,19 +19,17 @@ object LedgerDatabaseOpener {
     const val DATABASE_NAME = "ledger.db"
 
     fun openHelper(context: Context, name: String? = DATABASE_NAME): SupportSQLiteOpenHelper {
-        val scripts = AssetScripts(context)
         val configuration = SupportSQLiteOpenHelper.Configuration.builder(context)
             .name(name)
-            .callback(LedgerOpenCallback(scripts::load))
+            .callback(LedgerOpenCallback(scripts(context)))
             .build()
         return FrameworkSQLiteOpenHelperFactory().create(configuration)
     }
 
     fun driver(context: Context, name: String? = DATABASE_NAME): SqlDriver = AndroidSqliteDriver(openHelper(context, name))
 
-    private class AssetScripts(private val context: Context) {
-        fun load(fileName: String): String = context.assets.open("migrations/$fileName").bufferedReader().use { it.readText() }
-    }
+    /** Reads the scripts of database/, which the build copies into the app. */
+    fun scripts(context: Context): (String) -> String = { name -> context.assets.open("migrations/$name").bufferedReader().use { it.readText() } }
 }
 
 class LedgerOpenCallback(private val loadScript: (String) -> String) :

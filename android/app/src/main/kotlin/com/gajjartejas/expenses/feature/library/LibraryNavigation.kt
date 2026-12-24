@@ -13,6 +13,7 @@ import com.gajjartejas.expenses.navigation.MerchantsRoute
 import com.gajjartejas.expenses.navigation.MoreRoute
 import com.gajjartejas.expenses.navigation.ReceiptPreviewRoute
 import com.gajjartejas.expenses.navigation.SettingsRoute
+import com.gajjartejas.expenses.navigation.ExportRoute
 import com.gajjartejas.expenses.navigation.SyncRoute
 
 /** Library and history (48–55) plus Settings. */
@@ -42,4 +43,5 @@ fun NavGraphBuilder.registerLibraryScreens(nav: NavController) {
     composable<MoreRoute> { MoreScreen(nav) }
     composable<SettingsRoute> { SettingsScreen(nav) }
     composable<SyncRoute> { SyncScreen(nav) }
+    composable<ExportRoute> { ExportScreen(nav) }
 }
