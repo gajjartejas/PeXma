@@ -1,0 +1,8 @@
+*
+!web/package.json
+!web/package-lock.json
+!web/tsconfig.json
+!web/tsconfig.build.json
+!web/scripts
+!web/src
+!database/*.sql
