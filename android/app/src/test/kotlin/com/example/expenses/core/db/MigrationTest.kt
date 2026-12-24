@@ -10,11 +10,11 @@ class MigrationTest {
     private val now = "2026-10-01T00:00:00.000Z"
 
     @Test
-    fun freshInstallReachesVersionTwo() {
+    fun freshInstallReachesTheLatestVersion() {
         val driver = TestLedger.newDriver()
         assertEquals(0, TestLedger.userVersion(driver))
         TestLedger.migrate(driver)
-        assertEquals(2, TestLedger.userVersion(driver))
+        assertEquals(LedgerMigrations.LATEST_VERSION, TestLedger.userVersion(driver))
         val tables = TestLedger.strings(driver, "SELECT name FROM sqlite_master WHERE type = 'table'").map { it[0] }
         assertTrue(tables.containsAll(listOf("payment_source", "financial_transaction", "item_category", "audit_log")))
         val columns = TestLedger.strings(driver, "SELECT name FROM pragma_table_info('expense')").map { it[0] }
@@ -34,7 +34,7 @@ class MigrationTest {
             0,
         )
         TestLedger.migrate(driver)
-        assertEquals(2, TestLedger.userVersion(driver))
+        assertEquals(LedgerMigrations.LATEST_VERSION, TestLedger.userVersion(driver))
         val rows = TestLedger.strings(driver, "SELECT id, masked_number FROM payment_source ORDER BY id", 2)
         assertEquals(listOf(listOf("s1", "4321"), listOf("s2", null)), rows)
     }
@@ -86,7 +86,7 @@ class MigrationTest {
         (1..LedgerMigrations.LATEST_VERSION).forEach { v ->
             LedgerMigrations.bodyStatements(TestLedger.script(v)).forEach { helper.execute(null, it, 0) }
         }
-        helper.execute(null, "PRAGMA user_version = 2", 0)
+        helper.execute(null, "PRAGMA user_version = ${LedgerMigrations.LATEST_VERSION}", 0)
         helper.execute(null, "COMMIT", 0)
 
         val verbatim = TestLedger.newDriver()

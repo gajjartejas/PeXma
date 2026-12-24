@@ -42,6 +42,8 @@ import com.example.expenses.core.model.Valuation
 import com.example.expenses.core.model.ValuationStatus
 import com.example.expenses.core.time.Iso
 import com.example.expenses.db.LedgerDb
+import com.example.expenses.ledger.SharedSetting
+import java.time.ZoneId
 
 /**
  * An immutable, in-memory copy of the whole ledger. A personal ledger is small enough to load in full,
@@ -64,7 +66,13 @@ class LedgerSnapshot(
     val attachments: List<AttachmentRecord>,
     val attachmentOwners: Map<String, List<AttachmentOwner>>,
     val audit: List<AuditEntry>,
+    /** Settings shared by every synced device. */
+    val settings: Map<String, String> = emptyMap(),
 ) {
+    val reportingCurrency: String get() = settings[SharedSetting.CURRENCY] ?: "INR"
+    val reportingZone: ZoneId
+        get() = settings[SharedSetting.ZONE]?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: ZoneId.systemDefault()
+
     val sourceById by lazy { sources.associateBy { it.id } }
     val methodById by lazy { methods.associateBy { it.id } }
     val categoryById by lazy { categories.associateBy { it.id } }
@@ -283,6 +291,7 @@ class LedgerSnapshotLoader(private val db: LedgerDb) {
         return LedgerSnapshot(
             sources, balances, methods, categories, platforms, items, expenses, events, links, valuations,
             budgets, recurring, snapshots, attachments, owners, audit,
+            settings = db.syncQueries.allSettings().executeAsList().associate { it.key to it.value_ },
         )
     }
 }

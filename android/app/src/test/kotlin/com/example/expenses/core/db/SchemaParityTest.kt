@@ -76,7 +76,11 @@ class SchemaParityTest {
         assertEquals(expected.indexes, actual.indexes)
         assertEquals(expected.views, actual.views)
         // Triggers are deliberately absent from the SQLDelight copy; the runtime database has all of them.
-        assertEquals(setOf("validate_relationship_insert", "validate_relationship_update", "card_suffix_insert", "card_suffix_update"), expected.triggers)
+        val rules = setOf("validate_relationship_insert", "validate_relationship_update", "card_suffix_insert", "card_suffix_update")
+        // Every synced table reports its inserts, updates and deletes; only the sync bookkeeping itself does not.
+        val journal = (expected.tables.keys - setOf("sync_change", "sync_state"))
+            .flatMap { table -> listOf("insert", "update", "delete").map { "sync_${table}_$it" } }
+        assertEquals(rules + journal, expected.triggers)
         assertEquals(emptySet<String>(), actual.triggers)
     }
 }

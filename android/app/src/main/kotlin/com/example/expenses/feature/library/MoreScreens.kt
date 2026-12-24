@@ -57,6 +57,7 @@ import com.example.expenses.data.ExampleLedger
 import com.example.expenses.feature.common.rememberEngine
 import com.example.expenses.feature.common.rememberSettings
 import com.example.expenses.feature.common.rememberSubmitter
+import com.example.expenses.ledger.SharedSetting
 import com.example.expenses.navigation.ArchivedExpensesRoute
 import com.example.expenses.navigation.AuditHistoryRoute
 import com.example.expenses.navigation.BudgetsRoute
@@ -244,7 +245,7 @@ fun SettingsScreen(nav: NavController) {
                 label = "Reporting currency",
                 options = currencies,
                 selected = settings.reportingCurrency,
-                onSelect = { code -> scope.launch { container.settings.setReportingCurrency(code) } },
+                onSelect = { code -> scope.launch { container.ledger.records { saveSetting(SharedSetting.CURRENCY, code) } } },
                 supporting = "Totals, budgets and analytics use this currency. Foreign postings need a saved equivalent.",
             )
         }
@@ -253,7 +254,7 @@ fun SettingsScreen(nav: NavController) {
                 label = "Reporting time zone",
                 options = zones,
                 selected = settings.reportingZone,
-                onSelect = { id -> scope.launch { container.settings.setReportingZone(id) } },
+                onSelect = { id -> scope.launch { container.ledger.records { saveSetting(SharedSetting.ZONE, id) } } },
                 supporting = "Days, From/To ranges and budget periods start at midnight in this zone. " +
                     "Now: ${settings.zone.getDisplayName(TextStyle.FULL, Locale.ENGLISH)}.",
                 modifier = Modifier.padding(top = 4.dp),

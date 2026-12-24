@@ -15,6 +15,7 @@ import com.example.expenses.db.LedgerDb
 import com.example.expenses.ledger.LedgerError
 import com.example.expenses.ledger.LedgerWriter
 import com.example.expenses.ledger.RecordsWriter
+import com.example.expenses.ledger.SharedSetting
 import com.example.expenses.reporting.ActivityFilter
 import com.example.expenses.reporting.ReportContext
 import com.example.expenses.reporting.SpendingEngine
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -51,25 +53,43 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     private object Keys {
         val theme = stringPreferencesKey("theme_mode")
         val dynamic = booleanPreferencesKey("dynamic_color")
-        val currency = stringPreferencesKey("reporting_currency")
-        val zone = stringPreferencesKey("reporting_zone")
+
+        /** Kept here before settings that change totals moved into the ledger, where they sync. */
+        val oldCurrency = stringPreferencesKey("reporting_currency")
+        val oldZone = stringPreferencesKey("reporting_zone")
     }
 
-    val settings: StateFlow<AppSettings> = context.settingsStore.data
-        .map { p: Preferences ->
+    private val shared = MutableStateFlow<Pair<String, String>?>(null)
+
+    val settings: StateFlow<AppSettings> = combine(context.settingsStore.data, shared) { p: Preferences, ledger ->
             AppSettings(
                 themeMode = p[Keys.theme]?.let { v -> ThemeMode.entries.firstOrNull { it.name == v } } ?: ThemeMode.SYSTEM,
                 dynamicColor = p[Keys.dynamic] ?: false,
-                reportingCurrency = p[Keys.currency] ?: "INR",
-                reportingZone = p[Keys.zone] ?: ZoneId.systemDefault().id,
+                reportingCurrency = ledger?.first ?: p[Keys.oldCurrency] ?: "INR",
+                reportingZone = ledger?.second ?: p[Keys.oldZone] ?: ZoneId.systemDefault().id,
             )
         }
         .stateIn(scope, SharingStarted.Eagerly, AppSettings())
 
     suspend fun setTheme(mode: ThemeMode) = context.settingsStore.edit { it[Keys.theme] = mode.name }
     suspend fun setDynamicColor(enabled: Boolean) = context.settingsStore.edit { it[Keys.dynamic] = enabled }
-    suspend fun setReportingCurrency(code: String) = context.settingsStore.edit { it[Keys.currency] = code }
-    suspend fun setReportingZone(zone: String) = context.settingsStore.edit { it[Keys.zone] = zone }
+
+    /** Follows the reporting currency and time zone stored in the ledger. */
+    fun follow(snapshot: LedgerSnapshot) { shared.value = snapshot.reportingCurrency to snapshot.reportingZone.id }
+
+    /** Moves a currency or time zone chosen before version 3 into the ledger, once. */
+    suspend fun moveIntoLedger(ledger: LedgerRepository) {
+        val stored = context.settingsStore.data.first()
+        val currency = stored[Keys.oldCurrency]
+        val zone = stored[Keys.oldZone]
+        if (currency == null && zone == null) return
+        ledger.records {
+            currency?.let { saveSetting(SharedSetting.CURRENCY, it) }
+            zone?.let { saveSetting(SharedSetting.ZONE, it) }
+        }.onSuccess {
+            context.settingsStore.edit { it.remove(Keys.oldCurrency); it.remove(Keys.oldZone) }
+        }
+    }
 }
 
 /** The active From/To range and filters, shared by Home, Expenses, Analytics and Filter expenses. */
@@ -121,11 +141,10 @@ class LedgerRepository(
     fun refresh() = version.update { it + 1 }
 }
 
-/** Combines the snapshot with the reporting settings into the engine every screen reads. */
-fun engineFlow(ledger: LedgerRepository, settings: SettingsRepository, scope: CoroutineScope): StateFlow<SpendingEngine?> =
-    combine(ledger.snapshot.filterNotNull(), settings.settings) { snapshot, s ->
-        SpendingEngine(snapshot, ReportContext(s.reportingCurrency, s.zone))
-    }.stateIn(scope, SharingStarted.Eagerly, null)
+/** Turns each snapshot, with its reporting currency and time zone, into the engine every screen reads. */
+fun engineFlow(ledger: LedgerRepository, scope: CoroutineScope): StateFlow<SpendingEngine?> =
+    ledger.snapshot.filterNotNull().map { SpendingEngine(it, ReportContext(it.reportingCurrency, it.reportingZone)) }
+        .stateIn(scope, SharingStarted.Eagerly, null)
 
 /** Turns a failed write into text for the user. */
 fun Throwable.userMessage(): String = when (this) {

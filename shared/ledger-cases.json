@@ -1,0 +1,154 @@
+{
+  "about": "Ledger rules both apps must agree on. Read by SharedCasesTest.kt and web/test/shared-cases.test.ts. Amounts are minor units; times are local to zone.",
+  "zone": "Asia/Kolkata",
+  "money": {
+    "format": [
+      [139800, "INR", "negative", "₹1,398"], [350, "INR", "negative", "₹3.50"], [500, "INR", "always", "+₹5"], [-500, "INR", "negative", "−₹5"],
+      [10000000, "INR", "negative", "₹1,00,000"], [123456789, "INR", "negative", "₹12,34,567.89"], [10000, "USD", "negative", "US$100"],
+      [123456700, "USD", "negative", "US$1,234,567"], [500, "JPY", "negative", "JP¥500"], [0, "INR", "always", "₹0"], [5, "INR", "negative", "₹0.05"]
+    ],
+    "parse": [
+      ["1,398.50", "INR", 139850], ["₹5", "INR", 500], ["0.01", "INR", 1], ["0.001", "INR", null], ["-5", "INR", null], ["0", "INR", null],
+      ["abc", "INR", null], ["", "INR", null], ["90071992547409.91", "INR", 9007199254740991], ["90071992547409.92", "INR", null], ["500", "JPY", 500],
+      ["5.5", "JPY", null], ["1.10", "USD", 110]
+    ],
+    "lineTotal": [[1, 79900, null, 79900], [1.5, 100, null, 150], [0.333, 50, null, 17], [1, 79900, 10000, 69900], [0.1, 5, null, 1], [3, 33333, 1, 99998]],
+    "allocate": [
+      [500, [["a", 70000], ["b", 30000]], [["a", 350], ["b", 150]]], [3, [["b", 1], ["a", 1], ["c", 1]], [["b", 1], ["a", 1], ["c", 1]]],
+      [2, [["c", 1], ["b", 1], ["a", 1]], [["c", 0], ["b", 1], ["a", 1]]], [1001, [["x", 1], ["y", 2], ["z", 4]], [["x", 143], ["y", 286], ["z", 572]]],
+      [9007199254740991, [["a", 9007199254740991], ["b", 9007199254740991]], [["a", 4503599627370496], ["b", 4503599627370495]]]
+    ]
+  },
+  "scenarios": [
+    {
+      "name": "acceptance example: mouse, keyboard and linked cashback, then archived",
+      "accounts": { "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "order", "on": "card", "amount": 139800, "at": "2026-10-22T10:15", "category": "SHOPPING", "items": [79900, 59900] },
+        { "do": "cashback", "as": "reward", "on": "card", "amount": 500, "at": "2026-10-22T10:20", "for": "order" },
+        { "do": "budget", "as": "shopping", "amount": 500000, "currency": "INR", "category": "SHOPPING", "start": "2026-10-01" },
+        { "do": "archive", "of": "order" }
+      ],
+      "expect": {
+        "balances": { "card": 139300 }, "netCost": { "order": 139300 }, "budgets": [["shopping", "2026-10-24", 139300]],
+        "months": { "2026-10": { "net": 139300, "purchases": 139800, "credits": 500, "incomplete": 0 }, "2026-11": { "net": 0 } }, "activity": { "2026-10": 0 }
+      }
+    },
+    {
+      "name": "worked postings: split purchase, later cashback, full reversal",
+      "accounts": { "bank": ["BANK_ACCOUNT", "INR", 10000000], "wallet": ["DIGITAL_WALLET", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "p", "on": "bank", "amount": 100000, "at": "2026-03-15T12:00", "split": [["GROCERIES", 70000], ["HOUSEHOLD", 30000]] },
+        { "do": "cashback", "as": "c", "on": "wallet", "amount": 500, "at": "2026-04-02T12:00", "for": "p" },
+        { "do": "reverse", "as": "r", "of": "c", "amount": 500, "at": "2026-05-04T12:00" },
+        { "do": "reverse", "as": "x", "of": "c", "amount": 1, "at": "2026-05-05T12:00", "refused": "can still be taken back" }
+      ],
+      "expect": {
+        "balances": { "bank": 9900000, "wallet": 0 }, "netCost": { "p": 100000 },
+        "months": { "2026-03": { "net": 100000 }, "2026-04": { "net": -500 }, "2026-05": { "net": 500 } },
+        "shares": { "c": { "GROCERIES": 350, "HOUSEHOLD": 150 }, "r": { "GROCERIES": 350, "HOUSEHOLD": 150 } }
+      }
+    },
+    {
+      "name": "partial reversals use the remaining shares",
+      "accounts": { "bank": ["BANK_ACCOUNT", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "p", "on": "bank", "amount": 100000, "at": "2026-03-15T12:00", "split": [["GROCERIES", 70000], ["HOUSEHOLD", 30000]] },
+        { "do": "cashback", "as": "c", "on": "bank", "amount": 501, "at": "2026-04-02T12:00", "for": "p" },
+        { "do": "reverse", "as": "r1", "of": "c", "amount": 200, "at": "2026-05-01T12:00" },
+        { "do": "reverse", "as": "r2", "of": "c", "amount": 301, "at": "2026-05-02T12:00" }
+      ],
+      "expect": {
+        "balances": { "bank": -100000 },
+        "shares": { "c": { "GROCERIES": 351, "HOUSEHOLD": 150 }, "r1": { "GROCERIES": 140, "HOUSEHOLD": 60 }, "r2": { "GROCERIES": 211, "HOUSEHOLD": 90 } }
+      }
+    },
+    {
+      "name": "splitting later re-divides rewards, refunds and corrections",
+      "accounts": { "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "p", "on": "card", "amount": 100000, "at": "2026-10-02T12:00", "category": "GROCERIES" },
+        { "do": "cashback", "as": "c", "on": "card", "amount": 500, "at": "2026-10-03T12:00", "for": "p" },
+        { "do": "refund", "as": "f", "of": "p", "on": "card", "amount": 1000, "at": "2026-10-04T12:00" },
+        { "do": "correct", "as": "k", "of": "p", "to": 101000, "at": "2026-10-05T12:00" },
+        { "do": "split", "of": "p", "shares": [["GROCERIES", 60000], ["HOUSEHOLD", 30000]], "refused": "must equal" },
+        { "do": "split", "of": "p", "shares": [["GROCERIES", 70000], ["HOUSEHOLD", 30000]] }
+      ],
+      "expect": {
+        "balances": { "card": 99500 }, "netCost": { "p": 99500 }, "months": { "2026-10": { "net": 99500, "purchases": 100000 } },
+        "shares": { "c": { "GROCERIES": 350, "HOUSEHOLD": 150 }, "f": { "GROCERIES": 700, "HOUSEHOLD": 300 }, "k": { "GROCERIES": 700, "HOUSEHOLD": 300 } }
+      }
+    },
+    {
+      "name": "transfers and card repayments are not spending, a fee is",
+      "accounts": { "bank": ["BANK_ACCOUNT", "INR", 1000000], "usd": ["BANK_ACCOUNT", "USD", 0], "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "p", "on": "card", "amount": 139800, "at": "2026-10-22T12:00" },
+        { "do": "transfer", "as": "t", "from": "bank", "to": "usd", "sent": 850000, "received": 10000, "fee": 5000, "at": "2026-10-23T12:00" },
+        { "do": "pay", "as": "y", "from": "bank", "card": "card", "amount": 139800, "at": "2026-10-25T12:00" },
+        { "do": "transfer", "as": "z", "from": "bank", "to": "bank", "sent": 100, "received": 100, "at": "2026-10-26T12:00", "refused": "two different accounts" }
+      ],
+      "expect": { "balances": { "bank": 5200, "usd": 10000, "card": 0 }, "months": { "2026-10": { "net": 144800, "purchases": 139800 } }, "activity": { "2026-10": 4 } }
+    },
+    {
+      "name": "a foreign purchase is incomplete until its value is saved, once, in its own month",
+      "accounts": { "usd": ["BANK_ACCOUNT", "USD", 50000], "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "domain", "on": "usd", "amount": 1000, "currency": "USD", "at": "2026-10-09T21:00", "category": "DOMAINS" },
+        { "do": "purchase", "as": "billed", "on": "card", "amount": 1000, "currency": "USD", "billed": 86200, "at": "2026-11-09T21:00" },
+        { "do": "budget", "as": "all", "amount": 1000000, "currency": "INR", "start": "2026-10-01" }
+      ],
+      "expect": {
+        "balances": { "usd": 49000, "card": 86200 }, "months": { "2026-10": { "net": 0, "incomplete": 1 }, "2026-11": { "net": 86200, "incomplete": 0 } }
+      },
+      "then": [{ "do": "equivalent", "of": "domain", "currency": "INR", "amount": 85000 }],
+      "finally": { "balances": { "usd": 49000 }, "months": { "2026-10": { "net": 85000, "incomplete": 0 }, "2026-11": { "net": 86200 } }, "budgets": [["all", "2026-10-31", 85000]] }
+    },
+    {
+      "name": "filters: account and method on one entry, needs, wants, subscriptions, inherited by rewards",
+      "accounts": { "bank": ["BANK_ACCOUNT", "INR", 5000000], "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "a", "on": "bank", "via": "DEBIT_CARD", "amount": 70000, "at": "2026-11-03T12:00", "necessity": "ESSENTIAL", "category": "HEALTH" },
+        { "do": "purchase", "as": "b", "on": "bank", "via": "UPI", "amount": 30000, "at": "2026-11-04T12:00", "necessity": "OPTIONAL", "category": "RESTAURANTS" },
+        { "do": "purchase", "as": "s", "on": "card", "amount": 49900, "at": "2026-11-05T12:00", "necessity": "OPTIONAL", "subscription": true, "category": "OTT" },
+        { "do": "cashback", "as": "r", "on": "bank", "amount": 900, "at": "2026-11-06T12:00", "for": "s" }
+      ],
+      "expect": {
+        "filters": [
+          ["2026-11", {}, 149000], ["2026-11", { "accounts": ["bank"], "methods": ["UPI"] }, 30000], ["2026-11", { "methods": ["UPI", "DEBIT_CARD"] }, 100000],
+          ["2026-11", { "accounts": ["card"], "methods": ["UPI"] }, 0], ["2026-11", { "quick": "needs" }, 70000], ["2026-11", { "quick": "wants" }, 79000],
+          ["2026-11", { "quick": "subscriptions" }, 49000], ["2026-11", { "categories": ["FOOD"] }, 30000], ["2026-11", { "categories": ["DIGITAL"] }, 49000]
+        ]
+      }
+    },
+    {
+      "name": "both days of a range count, in the reporting time zone",
+      "accounts": { "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "a", "on": "card", "amount": 100, "at": "2026-10-01T00:05" },
+        { "do": "purchase", "as": "b", "on": "card", "amount": 200, "at": "2026-10-31T23:50" },
+        { "do": "purchase", "as": "c", "on": "card", "amount": 400, "at": "2026-11-01T00:10" }
+      ],
+      "expect": { "months": { "2026-10": { "net": 300 }, "2026-11": { "net": 400 } } }
+    },
+    {
+      "name": "corrections, refunds, pending events and interest",
+      "accounts": { "bank": ["BANK_ACCOUNT", "INR", 0], "card": ["CREDIT_CARD", "INR", 0] },
+      "steps": [
+        { "do": "purchase", "as": "p", "on": "card", "amount": 139800, "at": "2026-10-22T12:00" },
+        { "do": "correct", "as": "k", "of": "p", "to": 138800, "at": "2026-10-24T12:00" },
+        { "do": "refund", "as": "f", "of": "p", "on": "card", "amount": 59900, "at": "2026-11-02T12:00" },
+        { "do": "refund", "as": "g", "of": "p", "on": "card", "amount": 80000, "at": "2026-11-03T12:00", "refused": "can still be refunded" },
+        { "do": "cashback", "as": "c", "on": "card", "amount": 700, "at": "2026-11-04T12:00", "for": "p", "pending": true },
+        { "do": "standalone", "as": "i", "type": "INTEREST", "on": "bank", "direction": "CREDIT", "amount": 10000, "at": "2026-10-30T12:00" },
+        { "do": "standalone", "as": "j", "type": "INTEREST", "on": "card", "direction": "DEBIT", "amount": 2500, "at": "2026-10-30T12:00" }
+      ],
+      "expect": {
+        "balances": { "bank": 10000, "card": 81400 }, "netCost": { "p": 78900 },
+        "months": { "2026-10": { "net": 141300, "purchases": 139800, "credits": 1000 }, "2026-11": { "net": -59900 } }
+      },
+      "then": [{ "do": "post", "of": "c", "at": "2026-11-05T12:00" }],
+      "finally": { "balances": { "card": 80700 }, "netCost": { "p": 78200 }, "months": { "2026-11": { "net": -60600 } } }
+    }
+  ]
+}

@@ -16,7 +16,7 @@ Use one SQLite database in the app’s private storage on Android and iOS. This 
 
 ## Opening the database
 
-Enable foreign keys on **every connection**, before starting a transaction. Read `PRAGMA user_version` at startup. On a new empty database at version 0, execute the entire migration once on one connection. It opens and commits its own transaction and sets version 1. Roll back on an error. After version 1, apply [the mobile migration](002_mobile.sql) to reach version 2. Run both migrations in order on a fresh install. Open version 2 directly. Future upgrades use ordered migrations that preserve existing records. The mobile migration normalizes card suffixes, adds searchable item categories and leaves older subscription classifications unknown.
+Enable foreign keys on **every connection**, before starting a transaction. Read `PRAGMA user_version` at startup. On a new empty database at version 0, execute the entire migration once on one connection. It opens and commits its own transaction and sets version 1. Roll back on an error. After version 1, apply [the mobile migration](002_mobile.sql) to reach version 2. Run both migrations in order on a fresh install. Then apply [the sync migration](003_sync.sql) to reach version 3, and open version 3 directly. Future upgrades use ordered migrations that preserve existing records. The mobile migration normalizes card suffixes, adds searchable item categories and leaves older subscription classifications unknown.
 
 Generate UUID v4 identifiers in the application. Use integer minor units within JavaScript’s safe integer range. Bind amounts as integers. Store instants as normalized UTC ISO 8601 strings and calendar dates as YYYY-MM-DD. The application supplies creation and modification times. A populated archived_at supplies the entity’s archive flag. Category and attachment arrays in TypeScript are projections of association rows.
 
@@ -29,6 +29,12 @@ The application’s ledger writer must check rules involving several rows inside
 - **Allocate spending.** Validate that a categorized purchase’s primary shares sum to its amount. Store amounts per transaction, category and currency. When dividing a credit or a saved equivalent, round down and distribute residual minor units by descending fractional remainder, breaking ties by category ID. Sum eligible events once for overall spending, even when several shares or labels exist.
 - **Link rewards.** Insert the credit and its CASHBACK_FOR link when both are known. A posted unlinked reward can be linked later. A cashback reversal uses REVERSAL_OF, a debit, and the remaining reversible amount. Validate cumulative reversals in the original currency. Preserve the exact credited category shares on a full reversal. Relinking recalculates affected credit and reversal shares together and retains their posting dates. Validate acyclic link types and category ancestry on edits. Preserve the types of transactions referenced by existing links.
 - **Value a budget.** Reuse the original or billed amount when its currency matches the budget. Otherwise keep a pending or saved valuation per event and reporting currency. Expose a known subtotal and an incomplete flag while any eligible conversion is missing. Saving an equivalent fills the original posting period without another account entry. Group postings using the budget’s IANA time zone. Include a cashback credit in its receipt period and a reversal in the period taken back.
+
+## Changes for sync
+
+[The sync migration](003_sync.sql) adds `sync_change`, which holds the latest change to each record, and triggers that keep it current. A record is a root row with its parts, so changing an account entry marks its transaction. Deleting a link leaves a row with `deleted = 1`. Set `sync_state.applying` to `1` while writing changes received from another device, so they are not reported as local ones.
+
+The newest `changed_at` wins and replaces the whole record. Default categories and settings that nobody has edited keep the time `1970-01-01T00:00:00.000Z`, so a new installation never replaces a saved change. `app_setting` holds the reporting currency and time zone, which every device must share to show the same totals.
 
 ## Worked postings
 

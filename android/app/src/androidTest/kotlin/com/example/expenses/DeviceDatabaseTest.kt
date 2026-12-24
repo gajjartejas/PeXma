@@ -21,12 +21,12 @@ class DeviceDatabaseTest {
     private fun SupportSQLiteDatabase.scalar(sql: String): String? = query(sql).use { if (it.moveToFirst()) it.getString(0) else null }
 
     @Test
-    fun freshInstallCreatesVersionTwoWithForeignKeysOn() {
+    fun freshInstallCreatesTheLatestVersionWithForeignKeysOn() {
         LedgerDatabaseOpener.openHelper(context, name).use { helper ->
             val db = helper.writableDatabase
-            assertEquals(2, db.version)
+            assertEquals(LedgerMigrations.LATEST_VERSION, db.version)
             assertEquals("1", db.scalar("PRAGMA foreign_keys"))
-            assertEquals("4", db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'"))
+            assertEquals("82", db.scalar("SELECT COUNT(*) FROM sqlite_master WHERE type = 'trigger'"))
             assertThrows(Exception::class.java) {
                 db.execSQL("INSERT INTO account_entry VALUES ('e','missing','missing','DEBIT',100,'INR',NULL,'$now','$now')")
             }
@@ -47,9 +47,10 @@ class DeviceDatabaseTest {
         }
         LedgerDatabaseOpener.openHelper(context, name).use { helper ->
             val db = helper.writableDatabase
-            assertEquals(2, db.version)
+            assertEquals(LedgerMigrations.LATEST_VERSION, db.version)
             assertEquals("4321", db.scalar("SELECT masked_number FROM payment_source WHERE id = 's1'"))
             assertEquals("12345", db.scalar("SELECT balance_minor FROM account_balance WHERE payment_source_id = 's1'"))
+            assertEquals("The first sync must send it", "1", db.scalar("SELECT COUNT(*) FROM sync_change WHERE kind = 'payment_source' AND record_id = 's1'"))
         }
     }
 }

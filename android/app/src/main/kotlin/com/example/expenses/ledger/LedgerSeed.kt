@@ -3,6 +3,13 @@ package com.example.expenses.ledger
 import com.example.expenses.core.model.CategoryType
 import com.example.expenses.core.model.PaymentMethodType
 import com.example.expenses.db.LedgerDb
+import java.time.ZoneId
+
+/** Keys in app_setting. */
+object SharedSetting {
+    const val CURRENCY = "reporting_currency"
+    const val ZONE = "reporting_zone"
+}
 
 /** Reference rows every ledger needs. Inserted with fixed IDs, so running it again changes nothing. */
 object LedgerSeed {
@@ -59,10 +66,24 @@ object LedgerSeed {
         Seed(INTEREST, "Interest", INCOME, CategoryType.INCOME, "percent"),
     )
 
+    /** Older than any real change, so an untouched default never replaces what another device has saved. */
+    const val OLDEST = "1970-01-01T00:00:00.000Z"
+
     fun ensure(db: LedgerDb, now: String) {
         db.accountsQueries.insertMethodIfAbsent(UNKNOWN_METHOD_ID, "Unknown", PaymentMethodType.UNKNOWN.name, now, now)
         categories.forEach {
             db.catalogQueries.insertCategoryIfAbsent(it.id, it.name, it.parent, it.type.name, it.icon, null, null, now, now)
         }
+        db.syncQueries.insertSettingIfAbsent(SharedSetting.CURRENCY, "INR", OLDEST)
+        db.syncQueries.insertSettingIfAbsent(SharedSetting.ZONE, ZoneId.systemDefault().id, OLDEST)
+
+        // Rows nobody has edited keep the oldest change time.
+        val seeded = categories.map { it.id }.toSet()
+        db.catalogQueries.allCategories().executeAsList().filter { it.id in seeded && it.created_at == it.updated_at }
+            .forEach { db.syncQueries.setChangeTime(OLDEST, "category", it.id) }
+        db.accountsQueries.methodById(UNKNOWN_METHOD_ID).executeAsOneOrNull()?.takeIf { it.created_at == it.updated_at }
+            ?.let { db.syncQueries.setChangeTime(OLDEST, "payment_method", it.id) }
+        db.syncQueries.allSettings().executeAsList().filter { it.updated_at == OLDEST }
+            .forEach { db.syncQueries.setChangeTime(OLDEST, "setting", it.key) }
     }
 }

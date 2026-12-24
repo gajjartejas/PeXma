@@ -1,0 +1,20 @@
+allSettings:
+SELECT * FROM app_setting;
+
+saveSetting:
+INSERT OR REPLACE INTO app_setting(key, value, updated_at) VALUES (:key, :value, :updatedAt);
+
+insertSettingIfAbsent:
+INSERT OR IGNORE INTO app_setting(key, value, updated_at) VALUES (:key, :value, :updatedAt);
+
+allChanges:
+SELECT * FROM sync_change ORDER BY seq;
+
+setChangeTime:
+UPDATE sync_change SET changed_at = :changedAt WHERE kind = :kind AND record_id = :recordId;
+
+stateValue:
+SELECT value FROM sync_state WHERE key = ?;
+
+setState:
+INSERT OR REPLACE INTO sync_state(key, value) VALUES (?, ?);

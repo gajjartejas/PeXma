@@ -15,6 +15,8 @@ import com.example.expenses.ledger.LedgerWriter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 /** Hand-written dependency container, created once in [ExpensesApp]. */
 class AppContainer(context: Context) {
@@ -27,9 +29,14 @@ class AppContainer(context: Context) {
     private val db = LedgerDb(LedgerDatabaseOpener.driver(appContext))
     private val writer = LedgerWriter(db, clock, ids) { settings.settings.value.reportingCurrency }
     val ledger = LedgerRepository(db, writer, scope)
-    val engine = engineFlow(ledger, settings, scope)
+    val engine = engineFlow(ledger, scope)
     val reporting = ReportingState(clock) { settings.settings.value.zone }
     val files = AttachmentStore(appContext, ids)
+
+    init {
+        scope.launch { ledger.snapshot.filterNotNull().collect(settings::follow) }
+        scope.launch { settings.moveIntoLedger(ledger) }
+    }
 
     fun newId(): String = ids.next()
 }

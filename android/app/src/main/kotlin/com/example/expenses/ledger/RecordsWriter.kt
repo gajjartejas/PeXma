@@ -479,6 +479,16 @@ class RecordsWriter internal constructor(
 
     // ---------------------------------------------------------------------------------------------
 
+    /** Saves a setting that every synced device follows, because it changes reported totals. */
+    fun saveSetting(key: String, value: String): Unit = core.write {
+        when (key) {
+            SharedSetting.CURRENCY -> if (!Currencies.isValidCode(value)) fail("Use a three-letter currency code")
+            SharedSetting.ZONE -> runCatching { ZoneId.of(value) }.getOrElse { fail("Choose a valid time zone") }
+            else -> fail("Unknown setting")
+        }
+        db.syncQueries.saveSetting(key, value, core.now())
+    }
+
     fun ensureDefaults() = core.write { LedgerSeed.ensure(db, core.now()) }
 }
 

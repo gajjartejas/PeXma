@@ -10,8 +10,8 @@ import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 /**
  * Opens the ledger database in app-private storage.
  *
- * Foreign keys are enabled on every connection. A new database (user_version 0) runs 001 then 002;
- * version 1 runs 002; version 2 opens directly. The open helper wraps the upgrade in one transaction and
+ * Foreign keys are enabled on every connection. A new database (user_version 0) runs every migration in order, an
+ * older one runs those after its version, and the latest version opens directly. The open helper wraps the upgrade in one transaction and
  * sets user_version on commit, so the scripts' own BEGIN/COMMIT and version pragmas are skipped here.
  * Any failing statement rolls the whole upgrade back and leaves the version unchanged.
  */

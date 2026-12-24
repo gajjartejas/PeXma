@@ -1,8 +1,8 @@
--- Copy of the final schema (version 2) for SQLDelight code generation only.
--- Runtime databases are created from database/001_initial.sql and 002_mobile.sql.
+-- Copy of the final schema (version 3) for SQLDelight code generation only.
+-- Runtime databases are created from the numbered migrations in database/.
 -- SchemaParityTest fails if this copy drifts from those migrations.
 -- Triggers are left out: SQLDelight cannot resolve NEW inside trigger bodies, and they do not affect
--- generated code. The runtime database still has all four triggers from the migrations.
+-- generated code. The runtime database still has every trigger from the migrations.
 
 CREATE TABLE attachment (
     id TEXT PRIMARY KEY NOT NULL,
@@ -344,3 +344,24 @@ CREATE TABLE item_category (
     PRIMARY KEY (item_id, category_id)
 );
 CREATE INDEX items_by_category ON item_category(category_id, item_id);
+
+CREATE TABLE app_setting (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE sync_state (
+    key TEXT PRIMARY KEY NOT NULL,
+    value TEXT NOT NULL
+);
+
+CREATE TABLE sync_change (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL CHECK (kind IN ('attachment', 'payment_source', 'payment_method', 'category', 'platform', 'item', 'expense', 'transaction', 'relationship', 'budget', 'recurring', 'snapshot', 'audit', 'setting')),
+    record_id TEXT NOT NULL,
+    changed_at TEXT NOT NULL,
+    deleted INTEGER NOT NULL CHECK (deleted IN (0, 1)),
+    origin TEXT,
+    UNIQUE (kind, record_id)
+);
