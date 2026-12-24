@@ -30,7 +30,16 @@ describe('sign-in', () => {
 
   it('returns only to pages on this site', () => {
     expect(localPath('/expenses?a=1')).toBe('/expenses?a=1');
-    for (const bad of ['//evil.example', 'https://evil.example', '/\\evil.example', 'javascript:alert(1)', ''])
+    for (const bad of [
+      '//evil.example',
+      'https://evil.example',
+      '/\\evil.example',
+      'javascript:alert(1)',
+      '',
+      '/\t/evil.example',
+      '/\n/evil.example',
+      '/ /evil.example',
+    ])
       expect(localPath(bad)).toBe('/');
   });
 

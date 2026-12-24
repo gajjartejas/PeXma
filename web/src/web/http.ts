@@ -245,7 +245,7 @@ export const query = (req: Request, name: string): string => {
 };
 
 /** Only paths on this site, so a link cannot send someone elsewhere after signing in. */
-export const localPath = (path: string, fallback = '/'): string => (/^\/(?![/\\])[^\\]*$/.test(path) ? path : fallback);
+export const localPath = (path: string, fallback = '/'): string => (/^\/(?![/\\])[^\\\s\p{Cc}]*$/u.test(path) ? path : fallback);
 
 function readRange(text: string | undefined): DateRange | null {
   const [from = '', to = ''] = (text ?? '').split('..');

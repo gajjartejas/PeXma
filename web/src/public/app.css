@@ -853,3 +853,6 @@ progress.over::-moz-progress-bar {
   object-fit: cover;
   border-radius: 1rem;
 }
+.icons legend {
+  grid-column: 1 / -1;
+}

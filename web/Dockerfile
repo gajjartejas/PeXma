@@ -16,7 +16,7 @@ RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /op
     && mkdir /data && chown node:node /data
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data MIGRATIONS_DIR=/app/database PORT=3000 \
-    NODE_OPTIONS="--max-old-space-size=160 --max-semi-space-size=2"
+    NODE_OPTIONS="--max-old-space-size=288 --max-semi-space-size=2"
 COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist

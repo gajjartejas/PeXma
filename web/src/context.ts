@@ -1,4 +1,5 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { AuthStore } from './auth/store.js';
 import { type Config, paths } from './config.js';
 import { migrate, Sql } from './db/sql.js';
@@ -22,6 +23,8 @@ export class Context {
     this.paths = paths(config);
     for (const directory of [config.dataDir, this.paths.files, this.paths.temp, this.paths.backups])
       mkdirSync(directory, { recursive: true, mode: 0o700 });
+    // Whatever an interrupted upload or backup left behind.
+    for (const name of readdirSync(this.paths.temp)) rmSync(join(this.paths.temp, name), { force: true, recursive: true });
     this.sql = new Sql(this.paths.ledger);
     migrate(this.sql, config.migrationsDir);
     ensureDefaults(this.sql, now(), config.zone);

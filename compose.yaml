@@ -16,7 +16,7 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
-    mem_limit: 256m
+    mem_limit: 448m # Idle use is about 90 MB. Only a very large ledger gets near this.
     logging: &logging
       driver: json-file
       options: { max-size: 5m, max-file: "3" }

@@ -59,6 +59,14 @@ export class AuthStore {
     return this.setupCode !== null && !this.hasPassword() && equal(digest(code.trim().toUpperCase()), digest(this.setupCode));
   }
 
+  /** For someone who forgot the password and runs the server. A new setup code is shown at the next start. */
+  forgetPassword(): void {
+    this.sql.write(() => {
+      this.sql.run('DELETE FROM login');
+      this.sql.run('DELETE FROM session');
+    });
+  }
+
   /** Setting a password signs every browser out. Phones keep their own tokens. */
   async setPassword(password: string): Promise<void> {
     const salt = randomBytes(16);

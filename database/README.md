@@ -34,7 +34,7 @@ The application’s ledger writer must check rules involving several rows inside
 
 [The sync migration](003_sync.sql) adds `sync_change`, which holds the latest change to each record, and triggers that keep it current. A record is a root row with its parts, so changing an account entry marks its transaction. Deleting a link leaves a row with `deleted = 1`. Set `sync_state.applying` to `1` while writing changes received from another device, so they are not reported as local ones.
 
-The newest `changed_at` wins and replaces the whole record. Default categories and settings that nobody has edited keep the time `1970-01-01T00:00:00.000Z`, so a new installation never replaces a saved change. `app_setting` holds the reporting currency and time zone, which every device must share to show the same totals.
+The server compares `changed_at`. The newest change wins and replaces the whole record, and devices take the server’s answer. Default categories and settings that nobody has edited keep the time `1970-01-01T00:00:00.000Z`, so a new installation never replaces a saved change. `app_setting` holds the reporting currency and time zone, which every device must share to show the same totals.
 
 ## Worked postings
 

@@ -3,6 +3,7 @@ import { startBackups } from './backup.js';
 import { loadConfig } from './config.js';
 import { Context } from './context.js';
 
+process.umask(0o077); // Everything written here is private to this user.
 const config = loadConfig();
 const context = new Context(config);
 const server = createApp(context).listen(config.port, () => {
