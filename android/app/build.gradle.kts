@@ -1,4 +1,5 @@
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -7,27 +8,38 @@ plugins {
     alias(libs.plugins.sqldelight)
 }
 
+// The release key stays outside the project. Without it the release build works but is left unsigned.
+val signingFile = file(providers.gradleProperty("expenses.signing").getOrElse("${System.getProperty("user.home")}/Documents/expenses-signing/keystore.properties"))
+
 android {
-    namespace = "com.example.expenses"
+    namespace = "com.gajjartejas.expenses"
     compileSdk = 37
     defaultConfig {
-        applicationId = "com.example.expenses"
+        applicationId = "com.gajjartejas.expenses"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
-        versionName = "0.1"
+        versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    if (signingFile.isFile) signingConfigs.create("release") {
+        val signing = Properties().apply { signingFile.inputStream().use(::load) }
+        storeFile = signingFile.resolveSibling(signing.getProperty("storeFile"))
+        storePassword = signing.getProperty("storePassword")
+        keyAlias = signing.getProperty("keyAlias")
+        keyPassword = signing.getProperty("storePassword")
     }
     buildTypes {
         debug {
-            // -PsideBySide installs a second app with its own data, for testing on a phone that holds a real ledger.
-            if (providers.gradleProperty("sideBySide").isPresent) applicationIdSuffix = ".check"
+            // A second app with its own data, so testing never touches the real ledger on the same phone.
+            applicationIdSuffix = ".debug"
         }
         release {
             // Drops the unused part of the Material icon library and other dead code.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("release")
         }
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -41,7 +53,7 @@ android {
 sqldelight {
     databases {
         create("LedgerDb") {
-            packageName.set("com.example.expenses.db")
+            packageName.set("com.gajjartejas.expenses.db")
         }
     }
 }
