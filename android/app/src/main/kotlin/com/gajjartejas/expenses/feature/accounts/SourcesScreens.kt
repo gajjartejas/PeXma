@@ -64,6 +64,9 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.IconChoice
+import com.gajjartejas.expenses.feature.common.IconField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -221,7 +224,7 @@ private fun SourceRow(source: PaymentSource, snapshot: LedgerSnapshot, onClick: 
     LedgerRow(
         title = source.displayName,
         subtitle = subtitle.ifEmpty { source.type.label },
-        icon = LedgerIcons.source(source.type),
+        leading = { RecordBadge(source.icon, LedgerIcons.source(source.type), snapshot) },
         amount = money(balance, source.currency),
         amountLabel = source.balanceLabel,
         onClick = onClick,
@@ -243,12 +246,13 @@ fun AddSourceScreen(nav: NavController, type: String?, suggestedName: String? = 
     var fields by rememberSaveable {
         mutableStateOf(SourceFields(name = suggestedName.orEmpty(), type = initialType ?: PaymentSourceType.BANK_ACCOUNT, currency = currency ?: settings.reportingCurrency))
     }
+    var icon by rememberSaveable(stateSaver = IconChoice.Saver) { mutableStateOf(IconChoice()) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     val errors = if (attempted) fields.errors(fixedOpening = null) else null
 
     fun save() {
         attempted = true
-        val draft = fields.toDraft(id, fixedOpening = null) ?: return
+        val draft = fields.toDraft(id, fixedOpening = null, icon.toDraft()) ?: return
         submitter.run({ ledger.records { saveSource(draft) } }) { newId ->
             if (!nav.returnAddedAccount(newId, draft.type, draft.currency, usable = draft.status != PaymentSourceStatus.CLOSED)) {
                 nav.navigate(AccountDetailsRoute(newId)) { popUpTo<AddSourceRoute> { inclusive = true } }
@@ -271,6 +275,7 @@ fun AddSourceScreen(nav: NavController, type: String?, suggestedName: String? = 
         SourceFormFields(
             fields = fields,
             onChange = { fields = it },
+            icon = { IconField(nav, fields.name.ifBlank { fields.type.label }, icon, { icon = it }, LedgerIcons.source(fields.type)) },
             errors = errors,
             typeOptions = if (cardRoute) null else PaymentSourceType.entries,
             moneyLocked = false,
@@ -427,6 +432,7 @@ fun EditSourceScreen(nav: NavController, sourceId: String) {
 private fun EditSourceForm(nav: NavController, source: PaymentSource, snapshot: LedgerSnapshot) {
     val submitter = rememberSubmitter()
     var fields by rememberSaveable(source.id) { mutableStateOf(SourceFields.from(source)) }
+    var icon by rememberSaveable(source.id, stateSaver = IconChoice.Saver) { mutableStateOf(IconChoice(source.icon)) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
     val locked = remember(snapshot, source.id) { snapshot.hasHistory(source.id) }
@@ -439,7 +445,7 @@ private fun EditSourceForm(nav: NavController, source: PaymentSource, snapshot: 
 
     fun save() {
         attempted = true
-        val draft = shown.toDraft(source.id, fixedOpening) ?: return
+        val draft = shown.toDraft(source.id, fixedOpening, icon.toDraft()) ?: return
         submitter.run({ ledger.records { saveSource(draft) } }) { nav.popBackStack() }
     }
 
@@ -472,6 +478,7 @@ private fun EditSourceForm(nav: NavController, source: PaymentSource, snapshot: 
         SourceFormFields(
             fields = shown.let { if (locked) it.copy(opening = MoneyFormatter.toInput(source.openingBalanceMinor, source.currency)) else it },
             onChange = { fields = it },
+            icon = { IconField(nav, fields.name.ifBlank { fields.type.label }, icon, { icon = it }, LedgerIcons.source(fields.type)) },
             errors = errors,
             typeOptions = typeOptions,
             moneyLocked = locked,

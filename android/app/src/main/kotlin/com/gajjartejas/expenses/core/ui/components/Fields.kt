@@ -183,6 +183,8 @@ fun ValueField(
     supporting: String? = null,
     error: String? = null,
     enabled: Boolean = true,
+    /** A small picture in front of the value. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     // The outline and label use the focused color while the menu or picker is open.
@@ -208,7 +210,8 @@ fun ValueField(
         OutlinedTextFieldDefaults.DecorationBox(
             value = value,
             innerTextField = {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    leading?.invoke()
                     Text(value, style = MaterialTheme.typography.bodyLarge, color = content, modifier = Modifier.weight(1f))
                     Icon(icon, contentDescription = null, tint = if (enabled) MaterialTheme.colorScheme.onSurfaceVariant else content, modifier = Modifier.size(20.dp))
                 }

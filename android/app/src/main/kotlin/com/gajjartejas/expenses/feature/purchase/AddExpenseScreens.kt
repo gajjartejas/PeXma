@@ -46,7 +46,6 @@ import com.gajjartejas.expenses.core.money.MoneyParser
 import com.gajjartejas.expenses.core.money.ParseResult
 import com.gajjartejas.expenses.core.time.Iso
 import com.gajjartejas.expenses.core.time.LedgerDates
-import com.gajjartejas.expenses.core.ui.LedgerIcons
 import com.gajjartejas.expenses.core.ui.components.AmountField
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ChoiceChips
@@ -75,6 +74,7 @@ import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.Choice
 import com.gajjartejas.expenses.feature.common.ChooseField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -313,7 +313,7 @@ fun ChooseItemScreen(nav: NavController, vm: AddExpenseViewModel?, onSelect: (St
                         LedgerRow(
                             title = item.name,
                             subtitle = listOfNotNull(item.company, item.category.label, item.catalogCategoryIds.firstOrNull()?.let { snapshot.categoryName(it) }, if (item.id in alreadyAdded) "Already in this purchase" else null).joinToString(" · "),
-                            icon = LedgerIcons.category(item.catalogCategoryIds.firstOrNull()?.let { snapshot.categoryById[it]?.icon }),
+                            leading = { RecordBadge(snapshot.iconOf(item), Icons.Outlined.Inventory2, snapshot) },
                             amount = last?.unitPriceMinor?.let { MoneyFormatter.format(it, last.currency ?: "INR") },
                             amountLabel = last?.let { "Last price" },
                             onClick = { onSelect(item.id) },

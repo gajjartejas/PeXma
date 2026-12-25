@@ -3,6 +3,7 @@ package com.gajjartejas.expenses.data.export
 import com.gajjartejas.expenses.core.model.AttachmentRecord
 import com.gajjartejas.expenses.core.model.Expense
 import com.gajjartejas.expenses.core.model.LedgerEvent
+import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.time.DateRange
 import com.gajjartejas.expenses.core.time.LedgerDates
 import com.gajjartejas.expenses.data.LedgerSnapshot
@@ -51,11 +52,17 @@ class ExportContents(val snapshot: LedgerSnapshot, val period: DateRange?, val z
             t.attachmentIds.forEach { name(it, 1, "${LedgerDates.localDate(t.effectiveInstant, zone)} ${clean(title, TITLE)}") }
         }
         items.forEach { i -> i.attachmentIds.forEach { name(it, 2, clean(i.name, TITLE), "Items/") } }
-        merchants.forEach { m -> m.logoAttachmentId?.let { name(it, 3, clean(m.name, TITLE), "Merchants/") } }
+        merchants.forEach { m -> m.icon.attachmentId?.let { name(it, 3, clean(m.name, TITLE), "Merchants/") } }
+        // Every account and category is in the database of a period too, but only the payment methods that it needs.
+        val methods = if (period == null) emptySet() else withOrigins.flatMapTo(HashSet()) { t -> t.entries.mapNotNull { it.methodId } }
+        snapshot.sources.forEach { s -> s.icon.attachmentId?.let { name(it, 4, clean(s.name, TITLE), "Accounts/") } }
+        snapshot.methods.filter { period == null || it.id in methods || it.type == PaymentMethodType.UNKNOWN }
+            .forEach { m -> m.icon.attachmentId?.let { name(it, 5, clean(m.name, TITLE), "Payment methods/") } }
+        snapshot.categories.forEach { c -> c.icon.attachmentId?.let { name(it, 6, clean(c.name, TITLE), "Categories/") } }
         if (period == null) {
             snapshot.sources.forEach { s -> snapshot.sourceAttachments[s.id].orEmpty().forEach { name(it, 4, clean(s.name, TITLE), "Accounts/") } }
             // Taking a document off a record leaves it in the ledger, whose history still refers to it.
-            snapshot.attachments.forEach { name(it.id, 5, "", "Removed/") }
+            snapshot.attachments.forEach { name(it.id, 7, "", "Removed/") }
         }
 
         val used = HashSet<String>()

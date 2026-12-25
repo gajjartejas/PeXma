@@ -15,6 +15,17 @@ const PARENT_LINKS: ReadonlySet<M.LinkType> = new Set([
   'TAX_ON',
 ]);
 
+interface IconSource {
+  readonly icon: string | null;
+  readonly icon_attachment_id?: string | null;
+  readonly logo_attachment_id?: string | null;
+}
+/** A small picture for a record: the user's own one, or else one of the apps' icons by name, or an emoji. */
+export interface RecordIcon {
+  readonly name: string | null;
+  readonly file: M.AttachmentRow | undefined;
+}
+
 export type OwnerKind = 'EXPENSE' | 'ITEM' | 'TRANSACTION' | 'SOURCE';
 
 /** Shared by the many records without files, conversions and so on. */
@@ -508,6 +519,25 @@ export class Snapshot {
 
   categoryName(categoryId: string | null): string {
     return (categoryId === null ? undefined : this.category.get(categoryId)?.name) ?? 'Uncategorized';
+  }
+
+  /** The icon that someone gave a record, or null when it has none. */
+  iconOf(row: IconSource | undefined): RecordIcon | null {
+    const file = this.attachment.get(row?.icon_attachment_id ?? row?.logo_attachment_id ?? '');
+    return row && (file || row.icon !== null) ? { name: row.icon, file } : null;
+  }
+
+  /** What stands for an expense in lists: the icon that its merchant has, or else that of its category. */
+  iconOfExpense(expense: M.Expense | undefined, categoryId = expense?.categoryIds[0]): RecordIcon | null {
+    return this.iconOf(this.platform.get(expense?.platform_id ?? '')) ?? this.iconOf(this.category.get(categoryId ?? ''));
+  }
+
+  /** What stands for an item: its own icon, its first photo, or the icon of its category. */
+  iconOfItem(item: M.Item | undefined): RecordIcon | null {
+    const photo = item?.attachmentIds.flatMap((id) => this.attachment.get(id) ?? []).find((file) => file.type === 'IMAGE');
+    return (
+      this.iconOf(item) ?? (photo ? { name: null, file: photo } : this.iconOf(this.category.get(item?.categoryIds[0] ?? '')))
+    );
   }
 
   /** Links from a reward, refund, correction or charge to what it belongs to. */

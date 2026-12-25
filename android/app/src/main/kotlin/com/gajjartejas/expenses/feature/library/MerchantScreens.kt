@@ -1,19 +1,8 @@
 package com.gajjartejas.expenses.feature.library
 
-import androidx.activity.compose.LocalActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
@@ -22,35 +11,25 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
-import coil3.compose.AsyncImage
-import com.gajjartejas.expenses.LocalAppContainer
-import com.gajjartejas.expenses.core.model.AttachmentType
 import com.gajjartejas.expenses.core.model.EntityType
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.ui.components.AddButton
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
@@ -66,20 +45,18 @@ import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.StatusPill
+import com.gajjartejas.expenses.feature.common.IconChoice
+import com.gajjartejas.expenses.feature.common.IconField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.feature.common.returnAddedRecord
-import com.gajjartejas.expenses.feature.purchase.SavedAttachment
-import com.gajjartejas.expenses.ledger.DraftAttachment
 import com.gajjartejas.expenses.ledger.PlatformDraft
 import com.gajjartejas.expenses.navigation.AuditHistoryRoute
 import com.gajjartejas.expenses.navigation.EditMerchantRoute
 import com.gajjartejas.expenses.reporting.SpendingEngine
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.serialization.json.Json
 
 /** Purchases at one merchant: how many, and the amount paid in each purchase currency. */
 internal data class MerchantStats(val purchases: Int, val paidByCurrency: Map<String, Long>) {
@@ -176,7 +153,7 @@ fun MerchantsScreen(nav: NavController) {
                                 displayHost(platform.website),
                                 if (s == null) "No purchases yet" else plural(s.purchases, "purchase"),
                             ).joinToString(" · "),
-                            leading = { MerchantLogo(platform, snapshot) },
+                            leading = { RecordBadge(platform.icon, Icons.Outlined.Storefront, snapshot) },
                             amount = s?.paidText(engine.context.currency),
                             amountLabel = if (s != null) "Paid" else null,
                             trailing = if (platform.isArchived) ({ StatusPill("Archived") }) else null,
@@ -195,63 +172,13 @@ private fun websiteError(website: String): String? {
     return null
 }
 
-/** 51 · Edit merchant: name, website, description and an optional logo, plus archive or restore. */
+/** 51 · Edit merchant: name, icon, website and description, plus archive or restore. */
 @Composable
 fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: String? = null) {
-    val container = LocalAppContainer.current
     val engine = rememberEngine()
     val submitter = rememberSubmitter()
-    val scope = rememberCoroutineScope()
     val newId = rememberStableId()
-    var savedLogo by rememberSaveable { mutableStateOf<String?>(null) }
-    var logoDraft by remember { mutableStateOf(savedLogo?.let { Json.decodeFromString<SavedAttachment>(it).toDraft() }) }
-    fun keepLogo(draft: DraftAttachment?) {
-        logoDraft = draft
-        savedLogo = draft?.let { Json.encodeToString(SavedAttachment.of(it)) }
-    }
-    var removeLogo by rememberSaveable { mutableStateOf(false) }
-    var importing by remember { mutableStateOf(false) }
-    var saved by remember { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
-
-    // A picked logo that was never saved is deleted when the screen closes, but not when the phone is only rotated.
-    val activity = LocalActivity.current
-    val pendingDraft by rememberUpdatedState(logoDraft)
-    val wasSaved by rememberUpdatedState(saved)
-    DisposableEffect(Unit) {
-        onDispose {
-            val draft = pendingDraft
-            if (!wasSaved && draft != null && activity?.isChangingConfigurations != true) container.scope.launch { container.files.discard(listOf(draft)) }
-        }
-    }
-
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        importing = true
-        scope.launch {
-            val imported = try {
-                container.files.import(uri)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            importing = false
-            when {
-                imported == null -> submitter.message("That image could not be added")
-                imported.type != AttachmentType.IMAGE -> {
-                    container.files.discard(listOf(imported))
-                    submitter.message("Choose an image for the logo")
-                }
-                else -> {
-                    logoDraft?.let { container.files.discard(listOf(it)) }
-                    keepLogo(imported)
-                    removeLogo = false
-                }
-            }
-        }
-    }
-
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
     val existing = platformId?.let { snapshot.platformById[it] }
@@ -263,6 +190,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: S
     }
     val id = platformId ?: newId
     var name by rememberSaveable(id) { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
+    var icon by rememberSaveable(id, stateSaver = IconChoice.Saver) { mutableStateOf(IconChoice(existing?.icon ?: RecordIcon.NONE)) }
     var website by rememberSaveable(id) { mutableStateOf(existing?.website.orEmpty()) }
     var description by rememberSaveable(id) { mutableStateOf(existing?.description.orEmpty()) }
     var attempted by rememberSaveable { mutableStateOf(false) }
@@ -277,29 +205,14 @@ fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: S
     val webError = websiteError(website)
     val allStats = rememberReport(snapshot.expenses.size, engine) { merchantStats(engine) }
     val stats = allStats?.get(id)
-    val existingLogo = existing?.logoAttachmentId?.takeIf { !removeLogo }?.let { snapshot.attachmentById[it] }
-    val draft = logoDraft
-    val logoPath = draft?.let { it.thumbnailPath ?: it.localPath } ?: existingLogo?.let { it.thumbnailPath ?: it.localPath }
 
     fun save() {
         attempted = true
         if (trimmed.isEmpty() || duplicate || webError != null) return
-        val logo = logoDraft
         val platform = PlatformDraft(
-            id = id, name = trimmed, website = website.trim().ifEmpty { null }, description = description.trim().ifEmpty { null },
-            logo = logo, logoAttachmentId = if (removeLogo) null else existing?.logoAttachmentId,
+            id = id, name = trimmed, website = website.trim().ifEmpty { null }, description = description.trim().ifEmpty { null }, icon = icon.toDraft(),
         )
-        submitter.run({
-            val result = ledger.records { savePlatform(platform) }
-            if (result.isFailure && logo != null) {
-                files.discard(listOf(logo))
-                keepLogo(null)
-            }
-            result
-        }) {
-            saved = true
-            if (existing != null || !nav.returnAddedRecord(id)) nav.popBackStack()
-        }
+        submitter.run({ ledger.records { savePlatform(platform) } }) { if (existing != null || !nav.returnAddedRecord(id)) nav.popBackStack() }
     }
 
     FormScaffold(
@@ -316,7 +229,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: S
         },
         bottomBar = {
             BottomActionBar {
-                PrimaryButton("Save merchant", onClick = ::save, busy = submitter.busy, enabled = !importing, modifier = Modifier.weight(1f))
+                PrimaryButton("Save merchant", onClick = ::save, busy = submitter.busy, modifier = Modifier.weight(1f))
             }
         },
     ) {
@@ -324,55 +237,13 @@ fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: S
             InfoBanner("This merchant is archived. Past purchases keep it, but it is hidden when adding expenses.", icon = Icons.Outlined.Archive)
         }
         LedgerTextField(name, { name = it }, "Name", error = nameError, capitalization = KeyboardCapitalization.Words)
+        IconField(nav, trimmed.ifEmpty { "Merchant" }, icon, { icon = it }, Icons.Outlined.Storefront)
         LedgerTextField(
             website, { website = it }, "Website",
             keyboardType = KeyboardType.Uri, capitalization = KeyboardCapitalization.None,
             error = webError, supporting = "Optional, e.g. https://www.amazon.in",
         )
         LedgerTextField(description, { description = it }, "Description", singleLine = false, minLines = 3, supporting = "Optional, e.g. Online marketplace")
-
-        SectionHeader("Logo")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.fillMaxWidth()) {
-            Box(
-                Modifier.size(72.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    importing -> CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
-                    logoPath != null -> AsyncImage(
-                        model = container.files.file(logoPath), contentDescription = "Logo of ${trimmed.ifEmpty { "merchant" }}",
-                        contentScale = ContentScale.Crop, modifier = Modifier.size(72.dp),
-                    )
-                    else -> Icon(Icons.Outlined.Storefront, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    when {
-                        draft != null -> "${draft.fileName} · ${formatSize(draft.sizeBytes)} · saved with the merchant"
-                        existingLogo != null -> existingLogo.fileName
-                        else -> "Optional. An image shown next to the merchant’s purchases."
-                    },
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TextButton(
-                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        enabled = !importing,
-                    ) {
-                        Icon(Icons.Outlined.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text(if (logoPath == null) "  Choose logo" else "  Change")
-                    }
-                    if (logoPath != null) {
-                        TextButton(onClick = {
-                            logoDraft?.let { d -> scope.launch { container.files.discard(listOf(d)) } }
-                            keepLogo(null)
-                            removeLogo = existing?.logoAttachmentId != null
-                        }) { Text("Remove") }
-                    }
-                }
-            }
-        }
 
         if (existing != null) {
             SectionHeader("Manage")

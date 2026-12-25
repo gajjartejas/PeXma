@@ -9,6 +9,7 @@ import { newId } from '../src/ledger/writer.js';
 import { Engine } from '../src/reporting/engine.js';
 import { Snapshot } from '../src/reporting/snapshot.js';
 import { EXAMPLE_IDS } from '../src/sync/example.js';
+import { PROTOCOL } from '../src/sync/routes.js';
 import { now } from '../src/time.js';
 import { dump, Phone } from './phone.js';
 import { PASSWORD, TestServer } from './server.js';
@@ -243,7 +244,6 @@ describe('two phones and a server', () => {
       name: 'Gadgets',
       type: 'EXPENSE',
       parentId: null,
-      icon: null,
       description: null,
     });
     a.writer.saveSetting('reporting_currency', 'EUR');
@@ -303,7 +303,10 @@ describe('edits made while a sync is running', () => {
     const a = await new Phone(server).connect('A');
     a.account('Bank', 'BANK_ACCOUNT');
     await a.sync();
-    expect(await (await a.call('/api/status?after=999999', null, 'GET')).json()).toMatchObject({ reset: true, protocol: 1 });
+    expect(await (await a.call('/api/status?after=999999', null, 'GET')).json()).toMatchObject({
+      reset: true,
+      protocol: PROTOCOL,
+    });
     expect(await (await a.call('/api/status?after=1', null, 'GET')).json()).toMatchObject({ reset: false });
     expect((await a.call('/api/status?after=x', null, 'GET')).status).toBe(400);
   });

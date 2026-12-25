@@ -17,6 +17,7 @@ import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.components.dayOptions
+import com.gajjartejas.expenses.ledger.IconDraft
 import com.gajjartejas.expenses.ledger.SourceDraft
 
 /** Editable values of a payment source form. Serializable so the form survives recreation. */
@@ -69,7 +70,7 @@ internal fun SourceFields.errors(fixedOpening: Long?): SourceErrors = SourceErro
 )
 
 /** Builds the draft, or null when a field is invalid. [fixedOpening] keeps the stored opening balance once it is locked. */
-internal fun SourceFields.toDraft(id: String, fixedOpening: Long?): SourceDraft? {
+internal fun SourceFields.toDraft(id: String, fixedOpening: Long?, icon: IconDraft): SourceDraft? {
     if (errors(fixedOpening).any) return null
     return SourceDraft(
         id = id,
@@ -85,6 +86,7 @@ internal fun SourceFields.toDraft(id: String, fixedOpening: Long?): SourceDraft?
         dueDay = if (isCard) dueDay else null,
         description = description.trim().ifEmpty { null },
         status = status,
+        icon = icon,
     )
 }
 
@@ -96,6 +98,7 @@ internal fun SourceFields.toDraft(id: String, fixedOpening: Long?): SourceDraft?
 internal fun SourceFormFields(
     fields: SourceFields,
     onChange: (SourceFields) -> Unit,
+    icon: @Composable () -> Unit,
     errors: SourceErrors?,
     typeOptions: List<PaymentSourceType>?,
     moneyLocked: Boolean,
@@ -110,6 +113,7 @@ internal fun SourceFormFields(
         error = errors?.name,
         capitalization = KeyboardCapitalization.Words,
     )
+    icon()
     if (typeOptions != null) {
         PickerField(
             label = "Type",

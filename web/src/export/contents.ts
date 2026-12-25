@@ -89,12 +89,20 @@ export class ExportContents {
     for (const row of items) name(row.attachmentIds, 2, clean(row.name, TITLE), 'Items/');
     for (const row of merchants)
       if (row.logo_attachment_id !== null) name([row.logo_attachment_id], 3, clean(row.name, TITLE), 'Merchants/');
+    // Every account and category is in the database of a period too, but only the payment methods that it needs.
+    const methods = new Set(events.flatMap((event) => event.entries.map((entry) => entry.payment_method_id)));
+    const icon = (id: string | null): string[] => (id === null ? [] : [id]);
+    for (const row of data.sources) name(icon(row.icon_attachment_id), 4, clean(row.name, TITLE), 'Accounts/');
+    for (const row of data.methods)
+      if (all || row.type === 'UNKNOWN' || methods.has(row.id))
+        name(icon(row.icon_attachment_id), 5, clean(row.name, TITLE), 'Payment methods/');
+    for (const row of data.categories) name(icon(row.icon_attachment_id), 6, clean(row.name, TITLE), 'Categories/');
     if (all) {
       for (const row of data.sources) name(row.attachmentIds, 4, clean(row.name, TITLE), 'Accounts/');
       // Taking a document off a record leaves it in the ledger, whose history still refers to it.
       name(
         data.attachments.map((row) => row.id),
-        5,
+        7,
         '',
         'Removed/',
       );

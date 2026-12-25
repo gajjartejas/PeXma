@@ -1,7 +1,7 @@
 import * as M from '../db/model.js';
 import { allocate, compare, type Share } from '../money.js';
 import { addDays, addMonths, bounds, type DateRange, daysBetween, type LocalDate, localDate, weeksIn } from '../time.js';
-import { newest, type Snapshot, when } from './snapshot.js';
+import { newest, type RecordIcon, type Snapshot, when } from './snapshot.js';
 
 export { when } from './snapshot.js';
 
@@ -54,6 +54,8 @@ export interface ActivityRow {
   readonly movement: 'out' | 'in' | 'between';
   readonly impact: Impact | null;
   readonly expenseId: string | null;
+  /** What stands for a purchase. Null for other events and when neither the merchant nor the category has an icon. */
+  readonly icon: RecordIcon | null;
 }
 
 export interface LinkedEvent {
@@ -350,6 +352,7 @@ export class Engine {
       movement: direction === 'DEBIT' ? 'out' : direction === 'CREDIT' ? 'in' : 'between',
       impact: this.impact(event),
       expenseId: expense?.id ?? null,
+      icon: event.type === 'PURCHASE' ? this.data.iconOfExpense(expense, event.allocations[0]?.category_id) : null,
     };
   }
 

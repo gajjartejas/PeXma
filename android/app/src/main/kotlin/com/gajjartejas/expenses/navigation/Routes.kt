@@ -76,6 +76,9 @@ import kotlinx.serialization.Serializable
 @Serializable object SyncRoute
 @Serializable object ExportRoute
 
+/** The icons to choose from for one record. [icon] is the present choice, as IconChoice writes it. */
+@Serializable data class ChooseIconRoute(val key: String, val forWhat: String, val icon: String, val ownPicture: Boolean = true)
+
 /** The choices of one field on a form. See feature/common/ChooseScreen.kt for what [kind] and [accounts] can be. */
 @Serializable data class ChooseRoute(
     val kind: String,

@@ -13,9 +13,14 @@ import com.gajjartejas.expenses.data.export.ExportManifest
 import com.gajjartejas.expenses.data.export.LedgerExport
 import com.gajjartejas.expenses.data.export.LedgerRestore
 import com.gajjartejas.expenses.data.export.PlainDatabase
+import com.gajjartejas.expenses.ledger.CategoryDraft
 import com.gajjartejas.expenses.ledger.DraftAttachment
+import com.gajjartejas.expenses.ledger.IconDraft
 import com.gajjartejas.expenses.ledger.LedgerFixture
 import com.gajjartejas.expenses.ledger.LedgerSeed
+import com.gajjartejas.expenses.ledger.MethodDraft
+import com.gajjartejas.expenses.ledger.PlatformDraft
+import com.gajjartejas.expenses.ledger.SourceDraft
 import com.gajjartejas.expenses.ledger.balances
 import com.gajjartejas.expenses.ledger.ist
 import com.gajjartejas.expenses.ledger.uuid
@@ -67,12 +72,18 @@ class Device(val folder: File = Files.createTempDirectory("device").toFile(), sq
     }
 
     fun attach(kind: AttachmentOwner.Kind, owner: String, name: String, bytes: ByteArray): String {
+        val draft = store(name, bytes)
+        fixture.writer.records.attach(AttachmentOwner(kind, owner), draft)
+        return draft.id
+    }
+
+    /** Puts a file where the app keeps them. */
+    fun store(name: String, bytes: ByteArray): DraftAttachment {
         val id = uuid()
         val path = "attachments/$id.${name.substringAfterLast('.')}"
         File(files, path).apply { parentFile.mkdirs(); writeBytes(bytes) }
         val sum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-        fixture.writer.records.attach(AttachmentOwner(kind, owner), DraftAttachment(id, name, path, "image/jpeg", AttachmentType.IMAGE, bytes.size.toLong(), sum, null))
-        return id
+        return DraftAttachment(id, name, path, "image/jpeg", AttachmentType.IMAGE, bytes.size.toLong(), sum, null)
     }
 }
 
@@ -120,6 +131,8 @@ class ExportEndToEndTest {
                 assertEquals("$period", web.texts, app.texts)
                 assertEquals("$period", web.documents, app.documents)
                 assertEquals("$period", period == null, "Documents/Removed/wrong.jpg" in app.documents)
+                assertEquals("$period", period == null, "Documents/Payment methods/Unused - unused.png" in app.documents)
+                assertTrue("$period", "Documents/Categories/Food - food.png" in app.documents && app.documents.keys.any { it.endsWith("- dollars.png") })
                 assertEquals(web.manifest.copy(madeBy = "", createdAt = "", database = app.manifest.database, documents = emptyList()), app.manifest.copy(madeBy = "", createdAt = "", documents = emptyList()))
                 assertEquals(web.manifest.documents.toSet(), app.manifest.documents.toSet())
                 assertEquals("$period", web.dump(), app.dump())
@@ -163,6 +176,15 @@ class ExportEndToEndTest {
         device.attach(AttachmentOwner.Kind.ITEM, snapshot().items.first { it.name.startsWith("Laptop") }.id, "manual.jpg", ByteArray(0))
         val removed = device.attach(AttachmentOwner.Kind.EXPENSE, old.expenseId, "wrong.jpg", bytes.nextBytes(20))
         writer.records.detach(AttachmentOwner(AttachmentOwner.Kind.EXPENSE, old.expenseId), removed)
+        // Icons of every kind. Pictures come along with what they stand for.
+        fun picture(name: String) = IconDraft(picture = device.store("$name.png", bytes.nextBytes(90)))
+        val before = snapshot()
+        now = now.plusSeconds(60) // A built-in category that changes in the moment it was made would count as untouched.
+        writer.records.saveMethod(MethodDraft(upi, "+UPI", PaymentMethodType.UPI, picture("upi")))
+        writer.records.saveMethod(MethodDraft(method("Unused", PaymentMethodType.OTHER), "Unused", PaymentMethodType.OTHER, picture("unused")))
+        writer.records.saveCategory(before.categories.first { it.id == LedgerSeed.FOOD }.run { CategoryDraft(id, name, type, parentId, picture("food")) })
+        before.platforms.first { it.name == "क्रोमा" }.let { writer.records.savePlatform(PlatformDraft(it.id, it.name, icon = picture("croma"))) }
+        before.sources.first { it.id == dollars }.let { writer.records.saveSource(SourceDraft(it.id, it.name, it.type, it.currency, it.openingBalanceMinor, icon = picture("dollars"))) }
         writer.records.setExpenseArchived(split.expenseId, true)
         Unit
     }

@@ -121,9 +121,9 @@ object SqlScriptSplitter {
 
 /** The canonical migrations in database/, in order. Version N is reached by applying script N. */
 object LedgerMigrations {
-    const val LATEST_VERSION = 3
+    const val LATEST_VERSION = 4
 
-    val fileNames: Map<Int, String> = mapOf(1 to "001_initial.sql", 2 to "002_mobile.sql", 3 to "003_sync.sql")
+    val fileNames: Map<Int, String> = mapOf(1 to "001_initial.sql", 2 to "002_mobile.sql", 3 to "003_sync.sql", 4 to "004_icons.sql")
 
     fun fileName(version: Int): String = fileNames[version] ?: error("No migration for version $version")
 

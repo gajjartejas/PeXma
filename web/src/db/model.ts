@@ -181,7 +181,13 @@ export interface ClassificationColumns<N extends null = never> {
   necessity: Necessity | N;
 }
 
-export interface SourceRow extends Archivable {
+/** One of the apps' icons by name, or an emoji. A picture of the user's own comes before it. */
+interface IconColumns {
+  icon: string | null;
+  icon_attachment_id: string | null;
+}
+
+export interface SourceRow extends Archivable, IconColumns {
   id: string;
   name: string;
   type: SourceType;
@@ -196,17 +202,16 @@ export interface SourceRow extends Archivable {
   description: string | null;
   status: SourceStatus;
 }
-export interface MethodRow extends Archivable {
+export interface MethodRow extends Archivable, IconColumns {
   id: string;
   name: string;
   type: MethodType;
 }
-export interface CategoryRow extends Archivable {
+export interface CategoryRow extends Archivable, IconColumns {
   id: string;
   name: string;
   parent_id: string | null;
   type: CategoryType;
-  icon: string | null;
   color: string | null;
   description: string | null;
 }
@@ -214,6 +219,7 @@ export interface PlatformRow extends Archivable {
   id: string;
   name: string;
   website: string | null;
+  icon: string | null;
   logo_attachment_id: string | null;
   description: string | null;
 }
@@ -230,6 +236,7 @@ export interface ItemRow extends Archivable, ClassificationColumns {
   is_virtual: number;
   description: string | null;
   valid_until: string | null;
+  icon: string | null;
 }
 export interface ExpenseRow extends Archivable, ClassificationColumns<null> {
   id: string;

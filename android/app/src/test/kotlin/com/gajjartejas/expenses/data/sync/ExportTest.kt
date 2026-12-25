@@ -1,6 +1,8 @@
 package com.gajjartejas.expenses.data.sync
 
 import com.gajjartejas.expenses.TestLedger
+import com.gajjartejas.expenses.core.db.LedgerMigrations
+import com.gajjartejas.expenses.core.db.SqlScriptSplitter
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.time.DateRange
 import com.gajjartejas.expenses.data.ExampleLedger
@@ -15,6 +17,7 @@ import com.gajjartejas.expenses.ledger.ist
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.sql.DriverManager
 import java.time.Instant
 import java.time.LocalDate
 import java.util.zip.ZipEntry
@@ -141,7 +144,7 @@ class ExportTest {
             zip((parts + ("manifest.json" to manifest.change().write().toByteArray()) + more).filterValues { it != null }.mapValues { it.value!! })
         val document = manifest.documents.single()
         refused("newer version", with({ copy(version = 2) }))
-        refused("newer version", with({ copy(ledgerVersion = 4) }))
+        refused("newer version", with({ copy(ledgerVersion = LedgerMigrations.LATEST_VERSION + 1) }))
         refused("free space", with({ copy(documents = listOf(document.copy(size = 1L shl 50))) }))
         refused("no valid ID", with({ copy(documents = listOf(document.copy(id = "../../databases/ledger.db"))) }))
         refused("is missing", with({ this }, mapOf(document.path to null)))
@@ -163,6 +166,28 @@ class ExportTest {
         }
         restoreOf(to).discard()
         assertEquals(before, to.contents())
+    }
+
+    /** Version 1.2 of the app made its exports before records had icons of their own. */
+    @Test
+    fun anExportOfAnOlderVersionIsBroughtUpToDate() {
+        val file = File.createTempFile("old", ".db")
+        DriverManager.getConnection("jdbc:sqlite:${file.path}").use { connection ->
+            for (version in 1..3) SqlScriptSplitter.split(TestLedger.script(version)).forEach { s -> connection.createStatement().use { it.execute(s.sql) } }
+            connection.createStatement().use {
+                it.execute("INSERT INTO category(id, name, type, icon, created_at, updated_at) VALUES ('c', 'Old times', 'EXPENSE', 'cookie', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')")
+            }
+        }
+        val bytes = file.readBytes()
+        val manifest = ExportManifest(
+            "expenses-export", 1, "android", "2026-12-24T00:00:00.000Z", 3, null, "Asia/Kolkata", "INR", 0,
+            ExportManifest.Packed("ledger.db", bytes.size.toLong(), sha256(bytes)), true, emptyList(), emptyList(),
+        )
+        val to = device("Second")
+        restore(to, File.createTempFile("old", ".zip").apply { writeBytes(zip(mapOf("manifest.json" to manifest.write().toByteArray(), "ledger.db" to bytes))) })
+        val snapshot = Device(to.folder).fixture.snapshot()
+        assertEquals("cookie", snapshot.categories.single { it.name == "Old times" }.icon.name)
+        assertEquals(LedgerMigrations.LATEST_VERSION, TestLedger.userVersion(openLedger(to.database)))
     }
 
     @Test

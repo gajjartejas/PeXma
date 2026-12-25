@@ -105,6 +105,13 @@ export interface NewAttachment {
   readonly checksum: string;
 }
 
+/** An icon as a form leaves it: a name or emoji, a picture that is stored already, or a new one. */
+export interface IconDraft {
+  readonly name: string | null;
+  readonly attachmentId: string | null;
+  readonly picture?: NewAttachment;
+}
+
 export interface ItemDraft {
   readonly id: string;
   readonly name: string;
@@ -119,4 +126,6 @@ export interface ItemDraft {
   readonly description: string | null;
   readonly validUntil: string | null;
   readonly attachments: readonly NewAttachment[];
+  /** Without one, the record keeps the icon that it has. */
+  readonly icon?: IconDraft;
 }

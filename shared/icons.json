@@ -1,0 +1,95 @@
+[
+  {"group": "Shopping", "icons": [
+    ["shopping_bag", "Shopping bag", "store buy"],
+    ["shopping_cart", "Cart", "supermarket groceries trolley"],
+    ["shopping_basket", "Basket", "groceries market"],
+    ["storefront", "Shop", "store merchant"],
+    ["checkroom", "Clothes", "fashion hanger dress"],
+    ["devices", "Devices", "electronics laptop computer"],
+    ["local_shipping", "Delivery", "truck courier parcel"]
+  ]},
+  {"group": "Food and drink", "icons": [
+    ["restaurant", "Restaurant", "food dining eat"],
+    ["local_cafe", "Coffee", "tea cafe cup"],
+    ["lunch_dining", "Burger", "fast food lunch snack"],
+    ["local_pizza", "Pizza", "food"],
+    ["bakery_dining", "Bakery", "bread croissant"],
+    ["cake", "Cake", "birthday sweet"],
+    ["icecream", "Ice cream", "dessert"],
+    ["cookie", "Cookie", "snack biscuit"],
+    ["local_bar", "Drinks", "bar wine cocktail"]
+  ]},
+  {"group": "Home and bills", "icons": [
+    ["home", "Home", "house rent"],
+    ["chair", "Furniture", "sofa"],
+    ["lightbulb", "Light", "lamp idea"],
+    ["bolt", "Electricity", "power energy"],
+    ["water_drop", "Water", "bill"],
+    ["local_fire_department", "Gas", "fire heating cooking"],
+    ["wifi", "Internet", "broadband network"],
+    ["smartphone", "Phone", "mobile recharge upi"],
+    ["tv", "Television", "screen dth"],
+    ["receipt", "Bill", "invoice"],
+    ["build", "Repairs", "tools service maintenance"],
+    ["cleaning_services", "Cleaning", "broom maid"],
+    ["yard", "Garden", "plant flower"]
+  ]},
+  {"group": "Travel", "icons": [
+    ["directions_car", "Car", "drive vehicle"],
+    ["local_gas_station", "Fuel", "petrol diesel"],
+    ["two_wheeler", "Bike", "scooter motorcycle"],
+    ["directions_bus", "Bus", "transport"],
+    ["train", "Train", "metro railway"],
+    ["local_taxi", "Taxi", "cab ride"],
+    ["flight", "Flight", "plane airline"],
+    ["hotel", "Hotel", "bed stay"],
+    ["luggage", "Luggage", "trip bag"],
+    ["beach_access", "Holiday", "beach umbrella vacation"],
+    ["local_parking", "Parking", "toll"]
+  ]},
+  {"group": "Health and care", "icons": [
+    ["favorite", "Health", "heart love"],
+    ["medical_services", "Doctor", "hospital medicine"],
+    ["local_pharmacy", "Pharmacy", "medicine chemist"],
+    ["fitness_center", "Gym", "fitness sport"],
+    ["spa", "Beauty", "salon wellness"],
+    ["content_cut", "Haircut", "barber scissors salon"],
+    ["child_care", "Child", "baby kids"],
+    ["pets", "Pet", "dog cat vet"]
+  ]},
+  {"group": "Free time", "icons": [
+    ["movie", "Film", "video ott streaming"],
+    ["theaters", "Cinema", "movie entertainment"],
+    ["headphones", "Headphones", "audio podcast"],
+    ["music_note", "Music", "song"],
+    ["sports_esports", "Games", "gaming console"],
+    ["sports_soccer", "Sport", "football cricket"],
+    ["photo_camera", "Camera", "photo"],
+    ["palette", "Art", "hobby paint"],
+    ["menu_book", "Books", "reading"],
+    ["school", "Education", "college course fees"],
+    ["celebration", "Party", "festival diwali"],
+    ["card_giftcard", "Gift", "present voucher"],
+    ["volunteer_activism", "Donation", "charity temple"]
+  ]},
+  {"group": "Money and work", "icons": [
+    ["account_balance", "Bank", "account"],
+    ["credit_card", "Card", "debit credit"],
+    ["account_balance_wallet", "Wallet", "purse"],
+    ["savings", "Savings", "piggy bank deposit ppf"],
+    ["payments", "Cash", "money notes"],
+    ["currency_rupee", "Rupee", "money inr"],
+    ["qr_code", "QR code", "upi scan pay"],
+    ["trending_up", "Investment", "stocks mutual fund"],
+    ["percent", "Percent", "tax interest discount"],
+    ["verified_user", "Insurance", "shield policy"],
+    ["work", "Work", "office salary business"]
+  ]},
+  {"group": "Online", "icons": [
+    ["cloud", "Cloud", "storage"],
+    ["language", "Website", "web internet domain"],
+    ["dns", "Hosting", "server"],
+    ["apps", "Apps", "software subscription"],
+    ["star", "Star", "favourite other"]
+  ]}
+]

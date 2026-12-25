@@ -2,18 +2,17 @@ import type { Router } from 'express';
 import * as M from '../db/model.js';
 import { newId } from '../ledger/core.js';
 import { compare, formatMoney, formatQuantity, lineTotal } from '../money.js';
-import type { Engine } from '../reporting/engine.js';
 import { formatDay } from '../time.js';
 import { type Html, html } from '../views/html.js';
-import { CATEGORY_ICONS, categoryIcon } from '../views/icons.js';
 import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { Fields } from '../web/fields.js';
 import { param, query, type Web } from '../web/http.js';
-import { listImage, withFiles, withImage } from '../web/uploads.js';
+import { withFiles } from '../web/uploads.js';
 import { attachmentsSection } from './attachments.js';
 import { byName, categoryOptions, formError, part, plural, record } from './common.js';
 import { itemFields, itemValues, readItem } from './items.js';
+import { iconFields, iconValues, readIcon, recordBadge } from './recordIcon.js';
 
 /** Accepts a web address with or without https:// in front, and nothing that is not one. */
 function readWebsite(fields: Fields): string | null {
@@ -66,7 +65,7 @@ export function libraryRoutes(web: Web, router: Router): void {
         sub: [row.type !== 'EXPENSE' && M.CATEGORY_TYPE[row.type], uses.has(row.id) && plural(uses.get(row.id) ?? 0, 'expense')]
           .filter(Boolean)
           .join(' · '),
-        icon: categoryIcon(row.icon),
+        badge: recordBadge(data.iconOf(row), 'tag'),
         href: `/categories/${row.id}/edit`,
         indent: depth > 0,
       });
@@ -102,7 +101,7 @@ ${archivedList(archived.length, ui.group(...byName(archived).map((row) => line(r
           name: row?.name,
           type: row?.type ?? 'EXPENSE',
           parentId: row?.parent_id ?? query(req, 'parent'),
-          icon: row?.icon ?? '',
+          ...iconValues(context.engine().data.iconOf(row ?? undefined)),
           description: row?.description,
         }),
       render: (view, row, v) => {
@@ -117,19 +116,22 @@ ${archivedList(archived.length, ui.group(...byName(archived).map((row) => line(r
             row ? `/categories/${row.id}/edit` : '/categories/new',
             html`${ui.hidden('id', v.text('id'))}${formError(v)}${ui.field(v, 'name', 'Name', { required: true })}
 ${ui.pair(ui.select(v, 'type', 'Type', ui.optionsOf(M.CATEGORY_TYPE)), ui.select(v, 'parentId', 'Parent', parents, { hint: 'Reports for a parent include the categories below it' }))}
-<fieldset class="chips icons"><legend>Icon</legend>${Object.entries(CATEGORY_ICONS).map(([name, [glyph, label]]) => html`<label class="chip" title="${label}"><input type="radio" name="icon" value="${name}"${v.has('icon', name) && html` checked`}>${ui.iconOf(glyph)}<span class="sr">${label}</span></label>`)}</fieldset>
+${iconFields(v, view.engine.data.iconOf(row ?? undefined), { pictures: true })}
 ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What belongs here?' })}${ui.actions(ui.submit('Save category'))}`,
+            { files: true },
           )}${row && archiveButton(view, 'categories', row, 'category')}`,
         });
       },
-      save: (row, fields) => {
-        context.writer.saveCategory({
-          id: row?.id ?? fields.id(),
-          name: fields.required('name', 'Enter a name'),
-          type: fields.choice('type', M.CATEGORY_TYPE),
-          parentId: fields.optional('parentId'),
-          icon: fields.optional('icon'),
-          description: fields.optional('description'),
+      save: async (row, fields, _req, uploads) => {
+        await withFiles(context, uploads.slice(0, 1), ([picture]) => {
+          context.writer.saveCategory({
+            id: row?.id ?? fields.id(),
+            name: fields.required('name', 'Enter a name'),
+            type: fields.choice('type', M.CATEGORY_TYPE),
+            parentId: fields.optional('parentId'),
+            icon: readIcon(fields, context.engine().data.iconOf(row ?? undefined), picture),
+            description: fields.optional('description'),
+          });
         });
         return { to: '/categories', flash: 'Category saved' };
       },
@@ -140,11 +142,6 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What be
 
   // Merchants ------------------------------------------------------------------------------------------------------------
 
-  const logo = (engine: Engine, row: M.PlatformRow): string | null => {
-    const file = engine.data.attachment.get(row.logo_attachment_id ?? '');
-    return file && context.files.has(file.id) ? listImage(file) : null;
-  };
-
   web.get(router, '/merchants', (view, req) => {
     const { engine } = view;
     const q = query(req, 'q').toLowerCase();
@@ -153,7 +150,6 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What be
       if (row.platform_id !== null && engine.data.eventsByExpense.has(row.id))
         purchases.set(row.platform_id, (purchases.get(row.platform_id) ?? 0) + 1);
     const line = (row: M.PlatformRow): Html => {
-      const image = logo(engine, row);
       const count = purchases.get(row.id) ?? 0;
       return ui.row({
         title: row.name,
@@ -163,7 +159,7 @@ ${ui.field(v, 'description', 'Description (optional)', { rows: 3, hint: 'What be
         ]
           .filter(Boolean)
           .join(' · '),
-        ...withImage(image, 'store'),
+        badge: recordBadge(engine.data.iconOf(row), 'store'),
         href: `/merchants/${row.id}/edit`,
       });
     };
@@ -186,10 +182,15 @@ ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
     web.form<M.PlatformRow | null>(router, path, {
       load: (req) => (isNew ? null : record(context.engine().data.platform, req, 'That merchant')),
       initial: (row) =>
-        Fields.from({ id: row?.id ?? newId(), name: row?.name, website: row?.website, description: row?.description }),
-      render: (view, row, v) => {
-        const image = row && logo(view.engine, row);
-        return page(view, {
+        Fields.from({
+          id: row?.id ?? newId(),
+          name: row?.name,
+          website: row?.website,
+          description: row?.description,
+          ...iconValues(context.engine().data.iconOf(row ?? undefined)),
+        }),
+      render: (view, row, v) =>
+        page(view, {
           title,
           context: 'A seller, platform or service provider.',
           back: '/merchants',
@@ -199,21 +200,18 @@ ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
             html`${ui.hidden('id', v.text('id'))}${formError(v)}${ui.field(v, 'name', 'Name', { required: true })}
 ${ui.field(v, 'website', 'Website (optional)', { extra: { inputmode: 'url', autocapitalize: 'none' }, hint: 'For example, https://www.amazon.in' })}
 ${ui.field(v, 'description', 'Description (optional)', { rows: 3 })}
-${ui.section('Logo (optional)')}${image && html`<img class="logo" src="${image}" alt="Current logo">`}
-<label class="f file"><span>${image ? 'Replace the logo' : 'Choose an image'}</span><input type="file" name="files" accept="image/*"></label>${ui.actions(ui.submit('Save merchant'))}`,
+${iconFields(v, view.engine.data.iconOf(row ?? undefined), { pictures: true })}${ui.actions(ui.submit('Save merchant'))}`,
             { files: true },
           )}${row && archiveButton(view, 'merchants', row, 'merchant')}`,
-        });
-      },
+        }),
       save: async (row, fields, _req, uploads) => {
-        await withFiles(context, uploads.slice(0, 1), ([file]) => {
-          if (file && file.type !== 'IMAGE') fields.fail('files', 'Choose an image');
+        await withFiles(context, uploads.slice(0, 1), ([picture]) => {
           context.writer.savePlatform({
             id: row?.id ?? fields.id(),
             name: fields.required('name', 'Enter a name'),
             website: readWebsite(fields),
             description: fields.optional('description'),
-            logo: file ?? null,
+            icon: readIcon(fields, context.engine().data.iconOf(row ?? undefined), picture),
           });
         });
         return { to: '/merchants', flash: 'Merchant saved' };
@@ -229,13 +227,12 @@ ${ui.section('Logo (optional)')}${image && html`<img class="logo" src="${image}"
     const { data } = view.engine;
     const q = query(req, 'q').toLowerCase();
     const line = (row: M.Item): Html => {
-      const photo = row.attachmentIds.flatMap((id) => data.attachment.get(id) ?? []).find((file) => listImage(file) !== null);
       return ui.row({
         title: row.name,
         sub: [row.company, M.ITEM_TYPE[row.category], row.categoryIds[0] && data.categoryName(row.categoryIds[0])]
           .filter(Boolean)
           .join(' · '),
-        ...withImage(photo ? listImage(photo) : null, categoryIcon(data.category.get(row.categoryIds[0] ?? '')?.icon)),
+        badge: recordBadge(data.iconOfItem(row), 'box'),
         href: `/items/${row.id}`,
       });
     };
@@ -263,7 +260,12 @@ ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
   const itemForm = (path: string, title: string, isNew: boolean) =>
     web.form<M.Item | null>(router, path, {
       load: (req) => (isNew ? null : record(context.engine().data.item, req, 'That item')),
-      initial: (row) => Fields.from({ id: row?.id ?? newId(), ...itemValues(row) }),
+      initial: (row) =>
+        Fields.from({
+          id: row?.id ?? newId(),
+          ...itemValues(row),
+          ...iconValues(context.engine().data.iconOf(row ?? undefined)),
+        }),
       render: (view, row, v) =>
         page(view, {
           title,
@@ -272,11 +274,15 @@ ${archivedList(archived.length, ui.group(...archived.map(line)))}`,
           body: form(
             view,
             row ? `/items/${row.id}/edit` : '/items/new',
-            html`${ui.hidden('id', v.text('id'))}${formError(v)}${itemFields(v, view.engine)}${ui.actions(ui.submit('Save item'))}`,
+            html`${ui.hidden('id', v.text('id'))}${formError(v)}${itemFields(v, view.engine)}
+${iconFields(v, null, { pictures: false, none: 'The first photo is shown, or the icon of the category.' })}${ui.actions(ui.submit('Save item'))}`,
           ),
         }),
       save: (row, fields) => {
-        const id = context.writer.saveItem(readItem(fields, row?.id ?? fields.id(), '', row?.categoryIds.slice(1) ?? []));
+        const id = context.writer.saveItem({
+          ...readItem(fields, row?.id ?? fields.id(), '', row?.categoryIds.slice(1) ?? []),
+          icon: readIcon(fields, context.engine().data.iconOf(row ?? undefined)),
+        });
         return { to: `/items/${id}`, flash: 'Item saved' };
       },
     });

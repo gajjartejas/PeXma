@@ -113,7 +113,7 @@ class LedgerWriter(
 
         val platformId = draft.newPlatform?.let { p ->
             val name = p.name.trim().ifEmpty { fail("Enter a merchant name") }
-            catalog.insertPlatform(p.id, name, p.website, null, null, ts, ts)
+            catalog.insertPlatform(p.id, name, p.website, null, null, null, ts, ts)
             audit(EntityType.PLATFORM, p.id, AuditAction.CREATED, new = buildJsonObject { put("name", name) })
             p.id
         } ?: draft.platformId

@@ -18,6 +18,8 @@ export interface RowOptions {
   readonly sub?: Content;
   readonly icon?: Icon;
   readonly image?: string;
+  /** What stands in the circle instead of an icon or image: see recordBadge. */
+  readonly badge?: Html | null;
   readonly href?: string | null;
   readonly amount?: string | null;
   readonly note?: string | null;
@@ -28,9 +30,11 @@ export interface RowOptions {
 
 /** A ledger row: icon, title and supporting line, then the amount with a short label. */
 export function row(options: RowOptions): Html {
-  const badge = options.image
-    ? html`<span class="badge"><img src="${options.image}" alt="" loading="lazy"></span>`
-    : options.icon && html`<span class="badge${options.tone === 'credit' ? ' credit' : ''}">${icon(options.icon)}</span>`;
+  const badge = options.badge
+    ? html`<span class="badge">${options.badge}</span>`
+    : options.image
+      ? html`<span class="badge"><img src="${options.image}" alt="" loading="lazy"></span>`
+      : options.icon && html`<span class="badge${options.tone === 'credit' ? ' credit' : ''}">${icon(options.icon)}</span>`;
   const end =
     (options.amount ?? options.note) != null &&
     html`<span class="end"><span class="${options.tone ?? ''}">${options.amount}</span>${options.note && html`<small>${options.note}</small>`}</span>`;

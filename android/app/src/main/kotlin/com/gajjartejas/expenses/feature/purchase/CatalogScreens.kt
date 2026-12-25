@@ -44,6 +44,7 @@ import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.ledger.IconDraft
 import com.gajjartejas.expenses.ledger.ItemDraft
 import com.gajjartejas.expenses.navigation.CatalogItemRoute
 import com.gajjartejas.expenses.navigation.EditCatalogItemRoute
@@ -177,6 +178,7 @@ fun EditCatalogItemScreen(nav: NavController, itemId: String?) {
                             size = line.sizeText.toDoubleOrNull(), sizeUnit = enumOrNull<MeasurementUnit>(line.sizeUnit).takeIf { line.sizeText.isNotBlank() },
                             description = line.description.ifBlank { null }, validUntil = existing?.validUntil,
                             attachments = line.photos.filter { p -> existing?.attachmentIds?.contains(p.id) != true }.map { it.toDraft() },
+                            icon = IconDraft(line.icon),
                         )
                         submitter.run({ ledger.records { saveItem(draft) } }) { nav.popBackStack() }
                     }

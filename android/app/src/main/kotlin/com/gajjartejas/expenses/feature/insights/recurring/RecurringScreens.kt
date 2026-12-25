@@ -59,7 +59,6 @@ import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.FitText
 import com.gajjartejas.expenses.core.ui.components.FormScaffold
 import com.gajjartejas.expenses.core.ui.components.GroupDivider
-import com.gajjartejas.expenses.core.ui.components.IconBadge
 import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerCard
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
@@ -81,6 +80,7 @@ import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.Choice
 import com.gajjartejas.expenses.feature.common.ChooseField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -174,7 +174,6 @@ fun RecurringScreen(nav: NavController) {
 private fun ScheduleCard(schedule: RecurringExpense, snapshot: LedgerSnapshot, today: LocalDate, onClick: () -> Unit) {
     val expense = snapshot.expenseById[schedule.expenseId]
     val title = templateTitle(snapshot, schedule)
-    val icon = expense?.categoryIds?.firstOrNull()?.let { snapshot.categoryById[it] }?.let { LedgerIcons.category(it.icon) } ?: Icons.Outlined.EventRepeat
     val timing = scheduleTiming(schedule, today)
     val description = "$title, expected ${MoneyFormatter.format(schedule.expected)}, " +
         "${frequencyLabel(schedule.frequency, schedule.customIntervalDays)}, next due ${LedgerDates.day(schedule.nextDueDate)}, $timing, " +
@@ -186,7 +185,7 @@ private fun ScheduleCard(schedule: RecurringExpense, snapshot: LedgerSnapshot, t
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconBadge(icon)
+                RecordBadge(snapshot.iconOf(expense), Icons.Outlined.EventRepeat, snapshot)
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.bodyLarge)
                     Text(
@@ -308,7 +307,7 @@ fun RecurringDetailsScreen(nav: NavController, recurringId: String) {
                         categories.ifBlank { null },
                         if (expense?.isSubscription == true) "Subscription" else null,
                     ).joinToString(" · ").ifBlank { "No merchant or category" },
-                    icon = expense?.categoryIds?.firstOrNull()?.let { snapshot.categoryById[it] }?.let { LedgerIcons.category(it.icon) } ?: Icons.Outlined.EventRepeat,
+                    leading = { RecordBadge(snapshot.iconOf(expense), Icons.Outlined.EventRepeat, snapshot) },
                     onClick = expense?.let { e -> { nav.navigate(ExpenseDetailsRoute(e.id)) } },
                 )
             }

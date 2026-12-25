@@ -130,7 +130,7 @@ describe('recurring payments', () => {
 
 describe('library', () => {
   it('edits categories and refuses a loop', async () => {
-    await web.save('/categories/new', { name: 'Gadgets', parentId: CATEGORY.ELECTRONICS, icon: 'devices' });
+    await web.save('/categories/new', { name: 'Gadgets', parentId: CATEGORY.ELECTRONICS, iconKind: 'icon', icon: 'devices' });
     expect(await see('/categories')).toContain('Gadgets');
     const child = server.context.engine().data.categories.find((row) => row.name === 'Gadgets')?.id ?? '';
     expect((await web.submit(`/categories/${CATEGORY.SHOPPING}/edit`, { parentId: child })).status).toBe(422);

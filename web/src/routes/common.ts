@@ -12,6 +12,7 @@ import type { View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import type { Fields } from '../web/fields.js';
 import { notFound, param } from '../web/http.js';
+import { recordBadge } from './recordIcon.js';
 
 /** Pieces shared by several pages. */
 
@@ -70,6 +71,7 @@ export function activityRow(row: ActivityRow, showDate = false): Html {
     title: row.title,
     sub: [showDate && formatDay(row.date), row.subtitle].filter(Boolean).join(' · '),
     icon: TX_ICON[event.type],
+    badge: row.icon && recordBadge(row.icon, TX_ICON[event.type]),
     href: eventHref(event, row.expenseId),
     amount: formatMoney(event.amount_minor, event.currency, movement === 'in' ? 'always' : 'negative'),
     note: pending ? 'Pending' : (labels[event.type] ?? (movement === 'in' ? 'Credit' : 'Debit')),

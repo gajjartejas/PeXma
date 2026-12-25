@@ -86,6 +86,8 @@ fun LedgerRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
     accessibilityLabel: String? = null,
+    /** Takes the place of the icon. */
+    leading: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier.fillMaxWidth()
@@ -95,7 +97,7 @@ fun LedgerRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (icon != null) {
+        if (leading != null) leading() else if (icon != null) {
             IconBadge(
                 icon,
                 container = iconContainer ?: MaterialTheme.colorScheme.surfaceContainerHighest,

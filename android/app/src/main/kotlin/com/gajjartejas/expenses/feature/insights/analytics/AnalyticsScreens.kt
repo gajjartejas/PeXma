@@ -12,8 +12,6 @@ import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.EventRepeat
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Savings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +45,8 @@ import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
+import com.gajjartejas.expenses.feature.accounts.methodIcon
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.NetSpendingCard
 import com.gajjartejas.expenses.feature.common.RangeFields
 import com.gajjartejas.expenses.feature.common.rememberEngine
@@ -70,7 +70,6 @@ import com.gajjartejas.expenses.navigation.PendingConversionsRoute
 import com.gajjartejas.expenses.navigation.RecurringRoute
 import com.gajjartejas.expenses.navigation.SaveEquivalentRoute
 import com.gajjartejas.expenses.reporting.ActivityFilter
-import com.gajjartejas.expenses.reporting.ActivityRow
 import com.gajjartejas.expenses.reporting.CategoryLine
 import com.gajjartejas.expenses.reporting.MethodLine
 import com.gajjartejas.expenses.reporting.QuickFilter
@@ -248,7 +247,7 @@ private fun CategoryBreakdown(lines: List<CategoryLine>, total: SpendingTotal, e
                 ShareRow(
                     title = line.name,
                     subtitle = detail,
-                    icon = category?.let { LedgerIcons.category(it.icon) } ?: Icons.Outlined.Category,
+                    leading = { RecordBadge(category?.icon, Icons.Outlined.Category, engine.snapshot) },
                     amount = amount,
                     amountLabel = if (line.netMinor < 0) "Net credit" else "Net",
                     fraction = abs(line.netMinor) / maxAbs,
@@ -362,7 +361,7 @@ fun CategoryAnalyticsScreen(nav: NavController, categoryId: String?) {
                             ShareRow(
                                 title = name,
                                 subtitle = plural(line.eventCount, "posting"),
-                                icon = sub?.let { LedgerIcons.category(it.icon) },
+                                leading = { RecordBadge(sub?.icon, Icons.Outlined.Category, snapshot) },
                                 amount = MoneyFormatter.format(line.netMinor, currency, SignStyle.ALWAYS),
                                 amountLabel = if (line.netMinor < 0) "Net credit" else "Net",
                                 fraction = abs(line.netMinor) / maxAbs,
@@ -489,7 +488,13 @@ fun MethodAnalyticsScreen(nav: NavController) {
                         ShareRow(
                             title = label,
                             subtitle = subtitle,
-                            icon = methodIcon(engine, line, source?.type),
+                            leading = {
+                                val method = line.methodId?.let { engine.snapshot.methodById[it] }
+                                RecordBadge(
+                                    method?.icon ?: source?.icon, method?.let { methodIcon(it.type) } ?: source?.let { LedgerIcons.source(it.type) } ?: Icons.Outlined.AccountBalance,
+                                    engine.snapshot,
+                                )
+                            },
                             amount = MoneyFormatter.format(line.netMinor, currency, if (line.netMinor < 0) SignStyle.ALWAYS else SignStyle.NEGATIVE_ONLY),
                             amountLabel = if (line.netMinor < 0) "Net credit" else "Paid via",
                             fraction = abs(line.netMinor) / maxAbs,
@@ -531,13 +536,3 @@ private fun methodLabel(engine: SpendingEngine, line: MethodLine, sourceType: Pa
         else -> method.name
     }
 }
-
-private fun methodIcon(engine: SpendingEngine, line: MethodLine, sourceType: PaymentSourceType?) =
-    line.methodId?.let { engine.snapshot.methodById[it] }?.let {
-        when (it.type) {
-            PaymentMethodType.DEBIT_CARD -> Icons.Outlined.CreditCard
-            PaymentMethodType.BANK_TRANSFER, PaymentMethodType.DIRECT_DEBIT -> Icons.Outlined.AccountBalance
-            PaymentMethodType.UPI -> Icons.Outlined.QrCode2
-            else -> Icons.Outlined.Payments
-        }
-    } ?: sourceType?.let(LedgerIcons::source) ?: Icons.Outlined.AccountBalance

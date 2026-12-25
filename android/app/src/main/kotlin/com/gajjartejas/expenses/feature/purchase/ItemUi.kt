@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddAPhoto
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,8 @@ import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.feature.common.Choice
 import com.gajjartejas.expenses.feature.common.ChooseField
+import com.gajjartejas.expenses.feature.common.IconChoice
+import com.gajjartejas.expenses.feature.common.IconField
 import kotlinx.coroutines.launch
 
 private val units = listOf(Option<String?>(null, "Unit")) + MeasurementUnit.entries.map { Option<String?>(it.name, it.label) }
@@ -59,6 +62,10 @@ fun ItemFields(nav: NavController, line: DraftLine, onChange: (DraftLine) -> Uni
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LedgerTextField(line.name, { onChange(line.copy(name = it)) }, "Item name", error = nameError, capitalization = KeyboardCapitalization.Words)
+        IconField(
+            nav, line.name.ifBlank { "Item" }, IconChoice(line.icon), { onChange(line.copy(icon = it.name)) }, Icons.Outlined.Inventory2,
+            none = "None chosen. The first photo is shown, or the category’s icon.", ownPicture = false,
+        )
         LedgerTextField(line.company, { onChange(line.copy(company = it)) }, "Brand or company", capitalization = KeyboardCapitalization.Words)
         Text("Item type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChoiceChips(ItemCategoryType.entries, setOf(ItemCategoryType.valueOf(line.itemType)), { it.label }, { onChange(line.copy(itemType = it.name)) })

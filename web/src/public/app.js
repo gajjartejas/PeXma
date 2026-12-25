@@ -50,7 +50,27 @@
     if (selectionStart != null && 'setSelectionRange' in again) again.setSelectionRange(selectionStart, selectionEnd);
   }
 
+  /** Makes an icon of a picture before it is sent. One that is much wider than high stays whole, with space around it. */
+  async function shrink(input) {
+    const [file] = input.files;
+    const picture = file && (await createImageBitmap(file).catch(() => null));
+    if (!picture) return;
+    const [short, long] = [picture.width, picture.height].sort((a, b) => a - b);
+    const shown = long > short * 1.5 ? long : short;
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = Math.min(shown, 256);
+    const scale = canvas.width / shown;
+    const [width, height] = [picture.width * scale, picture.height * scale];
+    canvas.getContext('2d').drawImage(picture, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    const small = await new Promise((done) => canvas.toBlob(done, 'image/png'));
+    if (!small || input.files[0] !== file) return;
+    const files = new DataTransfer();
+    files.items.add(new File([small], 'icon.png', { type: 'image/png' }));
+    input.files = files.files;
+  }
+
   document.addEventListener('change', ({ target }) => {
+    if (target.matches('[data-icon]')) shrink(target);
     if (target.matches('[data-redraw]')) redraw(target.closest('form'), 'refresh');
     if (target.matches('[data-submit]')) target.closest('form').requestSubmit();
   });

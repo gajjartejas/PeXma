@@ -50,7 +50,6 @@ import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.FitText
 import com.gajjartejas.expenses.core.ui.components.FormScaffold
 import com.gajjartejas.expenses.core.ui.components.GroupDivider
-import com.gajjartejas.expenses.core.ui.components.IconBadge
 import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerCard
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
@@ -76,6 +75,7 @@ import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.budgetReferenceDate
 import com.gajjartejas.expenses.feature.common.Choice
 import com.gajjartejas.expenses.feature.common.ChooseField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -166,7 +166,7 @@ fun BudgetsScreen(nav: NavController) {
                             LedgerRow(
                                 title = budget.name,
                                 subtitle = "${categoryLabel(snapshot, budget)} · ${budget.period.label}",
-                                icon = budget.categoryId?.let { snapshot.categoryById[it] }?.let { LedgerIcons.category(it.icon) } ?: Icons.Outlined.Savings,
+                                leading = { RecordBadge(budget.categoryId?.let { snapshot.categoryById[it]?.icon }, Icons.Outlined.Savings, snapshot) },
                                 amount = MoneyFormatter.format(budget.amountMinor, budget.currency),
                                 amountLabel = "Archived",
                                 amountTone = AmountTone.MUTED,
@@ -199,7 +199,7 @@ private fun BudgetCard(status: BudgetStatus, snapshot: LedgerSnapshot, onClick: 
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                IconBadge(category?.let { LedgerIcons.category(it.icon) } ?: Icons.Outlined.Savings)
+                RecordBadge(category?.icon, Icons.Outlined.Savings, snapshot)
                 Column(Modifier.weight(1f)) {
                     Text(budget.name, style = MaterialTheme.typography.titleMedium)
                     Text(

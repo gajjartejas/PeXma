@@ -337,6 +337,7 @@ abstract class LedgerUiTest {
             "60-choose-account" to ChooseRoute("ACCOUNT", "x", "Choose the receiving account", listOf(bank), currency = "INR"),
             "61-choose-category" to ChooseRoute("CATEGORY", "x", "Choose spending category", listOf(electronics), none = "Uncategorized"),
             "62-choose-categories" to ChooseRoute("CATEGORY", "x", "Choose categories", listOf(shopping, electronics), multiple = true, expenseOnly = true),
+            "64-choose-icon" to ChooseIconRoute("x", "Amazon", "{\"name\":\"storefront\"}"),
             "63-choose-method" to ChooseRoute("METHOD", "x", "Choose payment method"),
         )
     }

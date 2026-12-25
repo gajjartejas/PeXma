@@ -20,6 +20,7 @@ import com.gajjartejas.expenses.core.time.Iso
 import com.gajjartejas.expenses.core.time.LedgerDates
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.ledger.DraftAttachment
+import com.gajjartejas.expenses.ledger.IconDraft
 import com.gajjartejas.expenses.ledger.ItemDraft
 import com.gajjartejas.expenses.ledger.Posting
 import com.gajjartejas.expenses.ledger.PurchaseDraft
@@ -74,6 +75,7 @@ data class DraftLine(
     val unitPriceText: String = "",
     val discountText: String = "",
     val notes: String = "",
+    val icon: String? = null,
 ) {
     val quantity: Double? get() = quantityText.replace(",", "").toDoubleOrNull()?.takeIf { it > 0 }
     fun unitPrice(currency: String): Long? = MoneyParser.parseOrNull(unitPriceText, currency, allowZero = true)
@@ -92,7 +94,7 @@ data class DraftLine(
             predictability = item.classification.predictability.name, necessity = item.classification.necessity.name,
             weightText = item.weight?.let(LineMath::formatQuantity).orEmpty(), weightUnit = item.weightUnit?.name,
             sizeText = item.size?.let(LineMath::formatQuantity).orEmpty(), sizeUnit = item.sizeUnit?.name,
-            description = item.description.orEmpty(),
+            description = item.description.orEmpty(), icon = item.icon.name,
         )
     }
 }
@@ -286,7 +288,7 @@ class AddExpenseViewModel(
                         classification = line.classification(),
                         weight = line.weightText.toDoubleOrNull(), weightUnit = enumOrNull<MeasurementUnit>(line.weightUnit).takeIf { line.weightText.isNotBlank() },
                         size = line.sizeText.toDoubleOrNull(), sizeUnit = enumOrNull<MeasurementUnit>(line.sizeUnit).takeIf { line.sizeText.isNotBlank() },
-                        description = line.description.ifBlank { null }, attachments = line.photos.map { it.toDraft() },
+                        description = line.description.ifBlank { null }, attachments = line.photos.map { it.toDraft() }, icon = IconDraft(line.icon),
                     ) else null,
                     quantity = line.quantity ?: 0.0,
                     unitPriceMinor = line.unitPrice(s.currency),

@@ -33,6 +33,7 @@ import com.gajjartejas.expenses.core.model.PaymentSource
 import com.gajjartejas.expenses.core.model.PaymentSourceStatus
 import com.gajjartejas.expenses.core.model.PaymentSourceType
 import com.gajjartejas.expenses.core.model.Platform
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.model.RecurringExpense
 import com.gajjartejas.expenses.core.model.RecurringExpenseStatus
 import com.gajjartejas.expenses.core.model.RelationshipType
@@ -284,15 +285,15 @@ class LedgerSnapshotLoader(private val db: LedgerDb, private val driver: SqlDriv
         return LedgerSnapshot(
             sources = reread("payment_source", old.sources, ::sources),
             methods = reread("payment_method", old.methods) {
-                db.accountsQueries.allMethods().executeAsList().map { PaymentMethod(shared(it.id), it.name, PaymentMethodType.valueOf(it.type), instant(it.archived_at)) }
+                db.accountsQueries.allMethods().executeAsList().map { PaymentMethod(shared(it.id), it.name, PaymentMethodType.valueOf(it.type), icon(it.icon, it.icon_attachment_id), instant(it.archived_at)) }
             },
             categories = reread("category", old.categories) {
                 db.catalogQueries.allCategories().executeAsList().map {
-                    Category(shared(it.id), it.name, it.parent_id, CategoryType.valueOf(it.type), it.icon, it.color, it.description, instant(it.archived_at))
+                    Category(shared(it.id), it.name, it.parent_id, CategoryType.valueOf(it.type), icon(it.icon, it.icon_attachment_id), it.color, it.description, instant(it.archived_at))
                 }
             },
             platforms = reread("platform", old.platforms) {
-                db.catalogQueries.allPlatforms().executeAsList().map { Platform(shared(it.id), it.name, it.website, it.logo_attachment_id, it.description, instant(it.archived_at)) }
+                db.catalogQueries.allPlatforms().executeAsList().map { Platform(shared(it.id), it.name, it.website, icon(it.icon, it.logo_attachment_id), it.description, instant(it.archived_at)) }
             },
             items = reread("item", old.items, ::items),
             budgets = reread("budget", old.budgets) {
@@ -325,13 +326,15 @@ class LedgerSnapshotLoader(private val db: LedgerDb, private val driver: SqlDriv
         )
     }
 
+    private fun icon(name: String?, attachment: String?) = if (name == null && attachment == null) RecordIcon.NONE else RecordIcon(name, attachment)
+
     private fun sources() = db.accountsQueries.allSources().executeAsList().map {
         PaymentSource(
             id = shared(it.id), name = it.name, type = PaymentSourceType.valueOf(it.type),
             balanceKind = BalanceKind.valueOf(it.balance_kind), institution = it.institution_name,
             maskedNumber = it.masked_number, currency = it.currency, openingBalanceMinor = it.opening_balance_minor,
             creditLimitMinor = it.credit_limit_minor, billDay = it.bill_date?.toInt(), dueDay = it.bill_payment_due_date?.toInt(),
-            description = it.description, status = PaymentSourceStatus.valueOf(it.status),
+            description = it.description, status = PaymentSourceStatus.valueOf(it.status), icon = icon(it.icon, it.icon_attachment_id),
             createdAt = Iso.parseInstant(it.created_at), archivedAt = instant(it.archived_at),
         )
     }
@@ -345,7 +348,7 @@ class LedgerSnapshotLoader(private val db: LedgerDb, private val driver: SqlDriv
                 quantity = it.quantity, weight = it.weight, weightUnit = it.weight_unit?.let(MeasurementUnit::valueOf),
                 size = it.size, sizeUnit = it.size_unit?.let(MeasurementUnit::valueOf), isVirtual = it.is_virtual == 1L,
                 classification = classification(it.frequency, it.predictability, it.necessity)!!,
-                description = it.description, validUntil = it.valid_until?.let(Iso::parseDate), archivedAt = instant(it.archived_at),
+                description = it.description, validUntil = it.valid_until?.let(Iso::parseDate), icon = icon(it.icon, null), archivedAt = instant(it.archived_at),
                 catalogCategoryIds = categories.take(it.id), attachmentIds = files.take(it.id),
             )
         }

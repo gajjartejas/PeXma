@@ -54,29 +54,3 @@ export type Icon = keyof typeof PATHS;
 
 export const icon = (name: Icon): Html =>
   new Html(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`);
-
-/** Category icons are stored by the names the phone app uses. */
-export const CATEGORY_ICONS: Readonly<Record<string, readonly [Icon, string]>> = {
-  shopping_bag: ['bag', 'Shopping bag'],
-  devices: ['device', 'Devices'],
-  restaurant: ['food', 'Restaurant'],
-  shopping_basket: ['store', 'Shop'],
-  cookie: ['gift', 'Treats'],
-  checkroom: ['tag', 'Clothing'],
-  home: ['home', 'Home'],
-  cloud: ['cloud', 'Cloud'],
-  language: ['link', 'Web'],
-  dns: ['box', 'Hosting'],
-  apps: ['settings', 'Apps'],
-  movie: ['play', 'Video'],
-  directions_car: ['car', 'Car'],
-  local_gas_station: ['car', 'Fuel'],
-  build: ['tools', 'Repairs'],
-  verified_user: ['shield', 'Insurance'],
-  receipt: ['receipt', 'Bills'],
-  favorite: ['heart', 'Health'],
-  theaters: ['play', 'Entertainment'],
-  payments: ['cash', 'Payments'],
-  percent: ['percent', 'Percent'],
-};
-export const categoryIcon = (name: string | null | undefined): Icon => (name ? CATEGORY_ICONS[name]?.[0] : undefined) ?? 'tag';

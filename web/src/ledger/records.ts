@@ -1,7 +1,16 @@
 import * as M from '../db/model.js';
 import { isCurrencyCode, MAX_SAFE_MINOR, type Share } from '../money.js';
 import { addDays, addMonths, type Instant, isZone, type LocalDate } from '../time.js';
-import { type Classification, clean, flag, type ItemDraft, type NewAttachment, newId, WriterBase } from './core.js';
+import {
+  type Classification,
+  clean,
+  flag,
+  type IconDraft,
+  type ItemDraft,
+  type NewAttachment,
+  newId,
+  WriterBase,
+} from './core.js';
 import { SETTING, UNKNOWN_METHOD_ID } from './seed.js';
 
 export interface SourceDraft {
@@ -17,6 +26,7 @@ export interface SourceDraft {
   readonly dueDay: number | null;
   readonly description: string | null;
   readonly status: M.SourceStatus;
+  readonly icon?: IconDraft;
 }
 export interface ExpenseEdit {
   readonly expenseId: string;
@@ -148,6 +158,7 @@ export abstract class RecordsWriter extends WriterBase {
         bill_payment_due_date: draft.dueDay,
         description: clean(draft.description),
         status: draft.status,
+        ...this.iconColumns(draft.icon, 'icon_attachment_id', at),
         updated_at: at,
       };
       const existing = this.find<M.SourceRow>('payment_source', draft.id);
@@ -222,16 +233,23 @@ export abstract class RecordsWriter extends WriterBase {
     });
   }
 
-  saveMethod(draft: { readonly id: string; readonly name: string; readonly type: M.MethodType }): string {
+  saveMethod(draft: {
+    readonly id: string;
+    readonly name: string;
+    readonly type: M.MethodType;
+    readonly icon?: IconDraft;
+  }): string {
     return this.write(() => {
       const name = this.requireName(draft.name);
       const at = this.clock();
+      const icon = this.iconColumns(draft.icon, 'icon_attachment_id', at);
       const existing = this.find<M.MethodRow>('payment_method', draft.id);
       if (!existing) {
         this.sql.insert('payment_method', {
           id: draft.id,
           name,
           type: draft.type,
+          ...icon,
           created_at: at,
           updated_at: at,
           archived_at: null,
@@ -240,7 +258,7 @@ export abstract class RecordsWriter extends WriterBase {
         return draft.id;
       }
       if (draft.id === UNKNOWN_METHOD_ID && draft.type !== 'UNKNOWN') this.fail('The Unknown method keeps its type');
-      this.sql.update('payment_method', draft.id, { name, type: draft.type, updated_at: at });
+      this.sql.update('payment_method', draft.id, { name, type: draft.type, ...icon, updated_at: at });
       this.audit(M.ENTITY.method, draft.id, 'UPDATED', {
         previous: { name: existing.name, type: existing.type },
         next: { name, type: draft.type },
@@ -266,6 +284,14 @@ export abstract class RecordsWriter extends WriterBase {
     });
   }
 
+  /** What to store for an icon. Nothing when the form did not ask, so that the record keeps the one it has. */
+  private iconColumns(icon: IconDraft | undefined, pictures: 'icon_attachment_id' | 'logo_attachment_id', at: Instant): object {
+    if (!icon) return {};
+    if (!icon.picture) return { icon: icon.name, [pictures]: icon.attachmentId };
+    this.insertAttachment(icon.picture, at);
+    return { icon: null, [pictures]: icon.picture.id };
+  }
+
   // Categories, merchants and items ------------------------------------------------------------------------------------
 
   saveCategory(draft: {
@@ -273,7 +299,7 @@ export abstract class RecordsWriter extends WriterBase {
     readonly name: string;
     readonly type: M.CategoryType;
     readonly parentId: string | null;
-    readonly icon: string | null;
+    readonly icon?: IconDraft;
     readonly description: string | null;
   }): string {
     return this.write(() => {
@@ -291,7 +317,7 @@ export abstract class RecordsWriter extends WriterBase {
         name,
         parent_id: draft.parentId,
         type: draft.type,
-        icon: draft.icon,
+        ...this.iconColumns(draft.icon, 'icon_attachment_id', at),
         description: clean(draft.description),
         updated_at: at,
       };
@@ -311,22 +337,21 @@ export abstract class RecordsWriter extends WriterBase {
     readonly name: string;
     readonly website: string | null;
     readonly description: string | null;
-    readonly logo?: NewAttachment | null;
+    readonly icon?: IconDraft;
   }): string {
     return this.write(() => {
       const name = this.requireName(draft.name);
       const at = this.clock();
-      if (draft.logo) this.insertAttachment(draft.logo, at);
       const row = {
         name,
         website: clean(draft.website),
         description: clean(draft.description),
         updated_at: at,
-        ...(draft.logo && { logo_attachment_id: draft.logo.id }),
+        ...this.iconColumns(draft.icon, 'logo_attachment_id', at),
       };
       const existing = this.find<M.PlatformRow>('platform', draft.id);
       if (existing) this.sql.update('platform', draft.id, row);
-      else this.sql.insert('platform', { id: draft.id, logo_attachment_id: null, ...row, created_at: at, archived_at: null });
+      else this.sql.insert('platform', { id: draft.id, ...row, created_at: at, archived_at: null });
       this.audit(M.ENTITY.platform, draft.id, existing ? 'UPDATED' : 'CREATED', {
         ...(existing && { previous: { name: existing.name, website: existing.website } }),
         next: { name, website: row.website },
@@ -377,6 +402,7 @@ export abstract class RecordsWriter extends WriterBase {
       ...draft.classification,
       description: clean(draft.description),
       valid_until: draft.validUntil,
+      ...(draft.icon && { icon: draft.icon.name }),
       updated_at: at,
     };
   }

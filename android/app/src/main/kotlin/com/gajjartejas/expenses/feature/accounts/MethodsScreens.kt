@@ -16,6 +16,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.core.model.PaymentMethod
 import com.gajjartejas.expenses.core.model.PaymentMethodType
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.ui.components.AddButton
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ConfirmDialog
@@ -35,6 +36,9 @@ import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.IconChoice
+import com.gajjartejas.expenses.feature.common.IconField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
@@ -92,7 +96,7 @@ private fun MethodGroup(methods: List<PaymentMethod>, usage: Map<String, Int>, o
             LedgerRow(
                 title = method.name,
                 subtitle = listOfNotNull(method.type.label, uses, "Archived".takeIf { method.isArchived }).joinToString(" · "),
-                icon = methodIcon(method.type),
+                leading = { RecordBadge(method.icon, methodIcon(method.type), rememberEngine()?.snapshot) },
                 onClick = { onOpen(method) },
                 accessibilityLabel = "${method.name}, ${method.type.label}, $uses${if (method.isArchived) ", archived" else ""}",
             )
@@ -127,6 +131,7 @@ private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount:
     val isUnknown = existing?.type == PaymentMethodType.UNKNOWN
     var name by rememberSaveable { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(existing?.type ?: PaymentMethodType.UPI) }
+    var icon by rememberSaveable(stateSaver = IconChoice.Saver) { mutableStateOf(IconChoice(existing?.icon ?: RecordIcon.NONE)) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
     val nameError = if (attempted && name.isBlank()) "Enter a display name" else null
@@ -135,7 +140,7 @@ private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount:
     fun save() {
         attempted = true
         if (name.isBlank()) return
-        val draft = com.gajjartejas.expenses.ledger.MethodDraft(id, name.trim(), type)
+        val draft = com.gajjartejas.expenses.ledger.MethodDraft(id, name.trim(), type, icon.toDraft())
         submitter.run({ ledger.records { saveMethod(draft) } }) { if (existing != null || !nav.returnAddedRecord(id)) nav.popBackStack() }
     }
 
@@ -166,6 +171,7 @@ private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount:
             error = nameError,
             capitalization = KeyboardCapitalization.Words,
         )
+        IconField(nav, name.ifBlank { "Payment method" }, icon, { icon = it }, methodIcon(type))
         PickerField(
             label = "Type",
             options = typeOptions.map { Option(it, it.label) },

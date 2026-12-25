@@ -15,7 +15,8 @@ import { HttpError, param } from '../web/http.js';
 import { sha256 } from './files.js';
 import { BadChange, type Change, isKind, type Kind, Replica } from './replica.js';
 
-export const PROTOCOL = 1;
+/** Goes up when the records change shape, so that an app and a server of different versions do not mix them up. */
+export const PROTOCOL = 2;
 const PAGE = 1_000;
 const FILES_ASKED = 200;
 

@@ -35,6 +35,8 @@ CREATE TABLE payment_source (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     archived_at TEXT,
+    icon TEXT,
+    icon_attachment_id TEXT REFERENCES attachment(id),
     UNIQUE (id, currency)
 );
 
@@ -44,7 +46,9 @@ CREATE TABLE payment_method (
     type TEXT NOT NULL CHECK (type IN ('DEBIT_CARD', 'UPI', 'BANK_TRANSFER', 'DIRECT_DEBIT', 'OTHER', 'UNKNOWN')),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    archived_at TEXT
+    archived_at TEXT,
+    icon TEXT,
+    icon_attachment_id TEXT REFERENCES attachment(id)
 );
 
 CREATE TABLE category (
@@ -58,6 +62,7 @@ CREATE TABLE category (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     archived_at TEXT,
+    icon_attachment_id TEXT REFERENCES attachment(id),
     CHECK (parent_id <> id)
 );
 
@@ -69,7 +74,8 @@ CREATE TABLE platform (
     description TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    archived_at TEXT
+    archived_at TEXT,
+    icon TEXT
 );
 
 CREATE TABLE item (
@@ -90,7 +96,8 @@ CREATE TABLE item (
     valid_until TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
-    archived_at TEXT
+    archived_at TEXT,
+    icon TEXT
 );
 
 CREATE TABLE expense (

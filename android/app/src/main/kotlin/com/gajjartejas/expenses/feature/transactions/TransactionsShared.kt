@@ -43,6 +43,7 @@ import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.reporting.SpendingEngine
 import com.gajjartejas.expenses.reporting.TextSearch
 import java.time.LocalDate
@@ -147,7 +148,8 @@ internal fun EventRow(
     val snapshot = engine.snapshot
     val colors = LedgerTheme.colors
     val credit = event.direction == EntryDirection.CREDIT && event.isLive
-    val title = engine.row(event).title.let { if (event.type == TransactionType.PURCHASE) snapshot.purchaseTitle(event) else it }
+    val row = engine.row(event)
+    val title = row.title.let { if (event.type == TransactionType.PURCHASE) snapshot.purchaseTitle(event) else it }
     val subtitle = listOfNotNull(subtitlePrefix, LedgerDates.day(localDay(event, zone)), snapshot.accountText(event)).joinToString(" · ")
     val label = amountLabel ?: movementLabel(event)
     LedgerRow(
@@ -162,6 +164,7 @@ internal fun EventRow(
         trailing = trailing,
         onClick = onClick,
         modifier = modifier,
+        leading = row.icon?.let { { RecordBadge(it, LedgerIcons.transaction(event.type), snapshot) } },
         accessibilityLabel = "$title, $subtitle, ${MoneyFormatter.format(event.money, SignStyle.NONE)} ${label.lowercase()}",
     )
 }

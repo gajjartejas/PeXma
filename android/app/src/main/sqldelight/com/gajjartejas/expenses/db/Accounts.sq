@@ -1,14 +1,14 @@
 insertSource:
 INSERT INTO payment_source(id, name, type, balance_kind, institution_name, masked_number, currency, opening_balance_minor,
-    credit_limit_minor, bill_date, bill_payment_due_date, description, status, created_at, updated_at, archived_at)
+    credit_limit_minor, bill_date, bill_payment_due_date, description, status, icon, icon_attachment_id, created_at, updated_at, archived_at)
 VALUES (:id, :name, :type, :balanceKind, :institution, :masked, :currency, :openingBalance,
-    :creditLimit, :billDate, :dueDate, :description, :status, :createdAt, :updatedAt, NULL);
+    :creditLimit, :billDate, :dueDate, :description, :status, :icon, :iconAttachmentId, :createdAt, :updatedAt, NULL);
 
 updateSource:
 UPDATE payment_source SET name = :name, type = :type, institution_name = :institution, masked_number = :masked,
     currency = :currency, opening_balance_minor = :openingBalance, credit_limit_minor = :creditLimit,
     bill_date = :billDate, bill_payment_due_date = :dueDate, description = :description, status = :status,
-    updated_at = :updatedAt
+    icon = :icon, icon_attachment_id = :iconAttachmentId, updated_at = :updatedAt
 WHERE id = :id;
 
 setSourceArchived:
@@ -30,15 +30,15 @@ entryCountForSource:
 SELECT COUNT(*) FROM account_entry WHERE payment_source_id = ?;
 
 insertMethod:
-INSERT INTO payment_method(id, name, type, created_at, updated_at, archived_at)
-VALUES (:id, :name, :type, :createdAt, :updatedAt, NULL);
+INSERT INTO payment_method(id, name, type, icon, icon_attachment_id, created_at, updated_at, archived_at)
+VALUES (:id, :name, :type, :icon, :iconAttachmentId, :createdAt, :updatedAt, NULL);
 
 insertMethodIfAbsent:
 INSERT OR IGNORE INTO payment_method(id, name, type, created_at, updated_at, archived_at)
 VALUES (:id, :name, :type, :createdAt, :updatedAt, NULL);
 
 updateMethod:
-UPDATE payment_method SET name = :name, type = :type, updated_at = :updatedAt WHERE id = :id;
+UPDATE payment_method SET name = :name, type = :type, icon = :icon, icon_attachment_id = :iconAttachmentId, updated_at = :updatedAt WHERE id = :id;
 
 setMethodArchived:
 UPDATE payment_method SET archived_at = :archivedAt, updated_at = :updatedAt WHERE id = :id;

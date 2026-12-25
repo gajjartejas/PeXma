@@ -4,7 +4,6 @@ import { compare, formatMoney, formatQuantity, lineTotal } from '../money.js';
 import type { Engine, ExpenseSummary } from '../reporting/engine.js';
 import { formatDay } from '../time.js';
 import { type Content, type Html, html } from '../views/html.js';
-import { categoryIcon } from '../views/icons.js';
 import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { Fields } from '../web/fields.js';
@@ -28,6 +27,7 @@ import {
   yesNoText,
   yesNoValue,
 } from './common.js';
+import { recordBadge } from './recordIcon.js';
 
 const costLines = (s: ExpenseSummary): Html => {
   const line = (label: string, value: number, show: boolean, tone = '', sign: 'always' | 'negative' = 'negative'): Content =>
@@ -60,7 +60,7 @@ function itemLines(s: ExpenseSummary, engine: Engine): Html {
       ]
         .filter(Boolean)
         .join(' · '),
-      icon: categoryIcon(data.category.get(category ?? '')?.icon),
+      badge: recordBadge(data.iconOfItem(item), 'box'),
       href: item ? `/items/${item.id}` : null,
       amount: total === null ? null : formatMoney(total, currency),
     });

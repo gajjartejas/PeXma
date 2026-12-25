@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -16,6 +18,7 @@ import com.gajjartejas.expenses.core.model.AttachmentRecord
 import com.gajjartejas.expenses.core.model.AttachmentType
 import com.gajjartejas.expenses.ledger.DraftAttachment
 import com.gajjartejas.expenses.ledger.IdGenerator
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +74,41 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
             id = id, fileName = displayName, localPath = relative, mimeType = mime, type = type, sizeBytes = size,
             checksum = digest.digest().joinToString("") { "%02x".format(it) }, thumbnailPath = thumbnail,
         )
+    }
+
+    /**
+     * Makes a small icon of a picture, or returns null when it is not one. Nothing important is cut off: a picture that is much
+     * wider than high, such as a word mark, stays whole with empty space around it.
+     */
+    suspend fun importIcon(uri: Uri): DraftAttachment? = withContext(Dispatchers.IO) {
+        val copy = File.createTempFile("icon", null, context.cacheDir)
+        try {
+            context.contentResolver.openInputStream(uri)!!.use { input -> copy.outputStream().use(input::copyTo) }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(copy.path, bounds)
+            var sample = 1
+            while (minOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= ICON) sample *= 2
+            val decoded = BitmapFactory.decodeFile(copy.path, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@withContext null
+            val picture = upright(decoded, copy)
+            val short = minOf(picture.width, picture.height)
+            val long = maxOf(picture.width, picture.height)
+            val shown = if (long > short * MOSTLY_SQUARE) long else short
+            val side = minOf(shown, ICON)
+            val scale = side.toFloat() / shown
+            val place = Matrix().apply { setScale(scale, scale); postTranslate((side - picture.width * scale) / 2, (side - picture.height * scale) / 2) }
+            val icon = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
+            Canvas(icon).drawBitmap(picture, place, Paint(Paint.FILTER_BITMAP_FLAG))
+            val bytes = ByteArrayOutputStream().also { icon.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+            val id = ids.next()
+            val relative = "attachments/$id.png"
+            file(relative).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+            DraftAttachment(
+                id = id, fileName = "icon.png", localPath = relative, mimeType = "image/png", type = AttachmentType.IMAGE, sizeBytes = bytes.size.toLong(),
+                checksum = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }, thumbnailPath = null,
+            )
+        } finally {
+            copy.delete()
+        }
     }
 
     /** Hands other apps one file, read-only and only while they use it. The rest of the app's storage stays closed to them. */
@@ -150,5 +188,9 @@ class AttachmentStore(private val context: Context, private val ids: IdGenerator
     private companion object {
         /** The shorter side of a thumbnail is at least this many pixels, and less than twice as many. */
         const val THUMBNAIL = 160
+
+        /** The sides of an icon in pixels. */
+        const val ICON = 256
+        const val MOSTLY_SQUARE = 1.5f
     }
 }

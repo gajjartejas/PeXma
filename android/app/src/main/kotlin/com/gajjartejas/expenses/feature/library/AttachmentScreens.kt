@@ -69,6 +69,7 @@ import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.theme.Dimens
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -277,7 +278,7 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
     val exists = remember(file) { file.exists() }
     var unreadable by remember(file) { mutableStateOf(false) }
     val owners = remember(snapshot, attachmentId) { snapshot.ownersOf(attachmentId) }
-    val logoFor = snapshot.platforms.filter { it.logoAttachmentId == attachmentId }
+    val logoFor = snapshot.platforms.filter { it.icon.attachmentId == attachmentId }
 
     LedgerScaffold(
         title = "Receipt preview",
@@ -351,7 +352,7 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
                         first = false
                         LedgerRow(
                             title = platform.name,
-                            subtitle = "Merchant logo",
+                            subtitle = "Merchant icon",
                             icon = Icons.Outlined.Storefront,
                             trailing = { Chevron() },
                             onClick = { nav.navigate(EditMerchantRoute(platform.id)) },
@@ -434,7 +435,7 @@ private fun LinkedOwner(owner: AttachmentOwner, engine: SpendingEngine, nav: Nav
             LedgerRow(
                 title = source.displayName,
                 subtitle = "Account · ${source.type.label}",
-                icon = LedgerIcons.source(source.type),
+                leading = { RecordBadge(source.icon, LedgerIcons.source(source.type), snapshot) },
                 trailing = { Chevron() },
                 onClick = { nav.navigate(AccountDetailsRoute(source.id)) },
             )

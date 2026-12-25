@@ -92,14 +92,14 @@ class SyncJournalTest {
         val tables = TestLedger.strings(upgraded, "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").map { it[0]!! }
         upgraded.execute(null, "PRAGMA foreign_keys = OFF", 0)
         tables.forEach { table ->
-            val columns = TestLedger.strings(source.driver, "SELECT name FROM pragma_table_info('$table')").map { it[0]!! }
+            val columns = TestLedger.strings(upgraded, "SELECT name FROM pragma_table_info('$table')").map { it[0]!! } // Without those added since.
             TestLedger.strings(source.driver, "SELECT ${columns.joinToString { "quote($it)" }} FROM $table", columns.size)
                 .forEach { row -> upgraded.execute(null, "INSERT INTO $table(${columns.joinToString()}) VALUES (${row.joinToString()})", 0) }
         }
         upgraded.execute(null, "PRAGMA foreign_keys = ON", 0)
         val balances = "SELECT payment_source_id, balance_minor FROM account_balance ORDER BY 1"
         val before = TestLedger.strings(upgraded, balances, 2)
-        TestLedger.applyVerbatim(upgraded, TestLedger.script(3))
+        (3..LedgerMigrations.LATEST_VERSION).forEach { TestLedger.applyVerbatim(upgraded, TestLedger.script(it)) }
         assertEquals(before, TestLedger.strings(upgraded, balances, 2))
         assertTrue(TestLedger.strings(upgraded, "PRAGMA foreign_key_check").isEmpty())
         mapOf("expense" to "expense", "transaction" to "financial_transaction", "relationship" to "transaction_relationship", "audit" to "audit_log", "category" to "category")

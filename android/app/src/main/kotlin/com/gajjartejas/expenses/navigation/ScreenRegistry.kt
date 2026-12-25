@@ -4,6 +4,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.gajjartejas.expenses.feature.accounts.registerAccountsScreens
+import com.gajjartejas.expenses.feature.common.ChooseIconScreen
 import com.gajjartejas.expenses.feature.common.ChooseScreen
 import com.gajjartejas.expenses.feature.expenses.ExpensesScreen
 import com.gajjartejas.expenses.feature.expenses.FilterScreen
@@ -22,6 +23,7 @@ internal fun NavGraphBuilder.registerScreens(nav: NavController) {
     composable<SearchRoute> { SearchScreen(nav) }
     composable<FilterRoute> { FilterScreen(nav) }
     composable<ChooseRoute> { ChooseScreen(nav, it) }
+    composable<ChooseIconRoute> { ChooseIconScreen(nav, it) }
     registerPurchaseScreens(nav)
     registerAccountsScreens(nav)
     registerInsightsScreens(nav)

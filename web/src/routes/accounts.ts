@@ -1,14 +1,16 @@
 import type { Request, Router } from 'express';
 import * as M from '../db/model.js';
-import { newId } from '../ledger/core.js';
+import { type NewAttachment, newId } from '../ledger/core.js';
 import { formatMoney, toInput } from '../money.js';
 import { balanceEffect, type Engine } from '../reporting/engine.js';
+import type { RecordIcon } from '../reporting/snapshot.js';
 import { instantFor } from '../time.js';
 import { type Html, html } from '../views/html.js';
 import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { FieldError, Fields } from '../web/fields.js';
 import { param, query, type Web } from '../web/http.js';
+import { withFiles } from '../web/uploads.js';
 import { attachmentsSection } from './attachments.js';
 import {
   accountOptions,
@@ -26,13 +28,14 @@ import {
   SOURCE_ICON,
   usable,
 } from './common.js';
+import { iconFields, iconValues, readIcon, recordBadge } from './recordIcon.js';
 
 const DAYS: readonly ui.Option[] = [
   ['', 'Not set'],
   ...Array.from({ length: 31 }, (_, i): ui.Option => [String(i + 1), String(i + 1)]),
 ];
 
-function accountRow(source: M.Source): Html {
+function accountRow(source: M.Source, engine: Engine): Html {
   return ui.row({
     title: source.name,
     sub: [
@@ -42,7 +45,7 @@ function accountRow(source: M.Source): Html {
     ]
       .filter(Boolean)
       .join(' · '),
-    icon: SOURCE_ICON[source.type],
+    badge: recordBadge(engine.data.iconOf(source), SOURCE_ICON[source.type]),
     href: `/accounts/${source.id}`,
     amount: formatMoney(source.balance, source.currency),
     note: ui.balanceLabel(source),
@@ -107,7 +110,7 @@ function entries(view: View, req: Request, source: M.Source): Html {
   }${more}`;
 }
 
-function accountForm(v: Fields, existing: M.Source | null, locked: boolean): Html {
+function accountForm(v: Fields, existing: M.Source | null, icon: RecordIcon | null, locked: boolean): Html {
   const type = v.text('type');
   const card = type === 'CREDIT_CARD';
   const currency = v.text('currency') || 'INR';
@@ -124,6 +127,7 @@ ${
 }
 ${existing && ui.select(v, 'status', 'Status', ui.optionsOf(M.SOURCE_STATUS))}
 ${ui.field(v, 'description', 'Description (optional)', { rows: 2 })}
+${iconFields(v, icon, { pictures: true })}
 ${ui.actions(ui.submit(existing ? 'Save changes' : 'Save source'))}`;
 }
 
@@ -203,13 +207,14 @@ ${ui.chipLinks('Actions', ui.chipLink('/methods', 'Payment methods', false, 'pho
 ${active.length === 0 && ui.empty('wallet', 'No payment sources yet', 'Add a bank account, card or wallet. Its balance comes from the opening balance and posted entries.')}
 ${(Object.keys(M.SOURCE_TYPE) as M.SourceType[]).map((type) => {
   const rows = groups.get(type);
-  return rows && html`${ui.section(M.SOURCE_TYPE_PLURAL[type])}${ui.group(...rows.map(accountRow))}`;
+  return rows && html`${ui.section(M.SOURCE_TYPE_PLURAL[type])}${ui.group(...rows.map((row) => accountRow(row, view.engine)))}`;
 })}
-${archived.length > 0 && html`<details class="more"><summary>Archived (${archived.length})</summary>${ui.group(...byName(archived).map(accountRow))}</details>`}`,
+${archived.length > 0 && html`<details class="more"><summary>Archived (${archived.length})</summary>${ui.group(...byName(archived).map((row) => accountRow(row, view.engine)))}</details>`}`,
     });
   });
 
-  const readAccount = (fields: Fields, id: string, status: M.SourceStatus) => {
+  const iconOf = (row: M.Source | M.MethodRow | null): RecordIcon | null => context.engine().data.iconOf(row ?? undefined);
+  const readAccount = (fields: Fields, row: M.Source | null, id: string, status: M.SourceStatus, picture?: NewAttachment) => {
     const currency = fields.text('currency');
     const type = fields.choice('type', M.SOURCE_TYPE);
     const card = type === 'CREDIT_CARD';
@@ -229,6 +234,7 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
       dueDay: day('dueDay'),
       description: fields.optional('description'),
       status,
+      icon: readIcon(fields, iconOf(row), picture),
     });
   };
 
@@ -240,6 +246,7 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
         id: newId(),
         type: Object.hasOwn(M.SOURCE_TYPE, type) ? type : 'BANK_ACCOUNT',
         currency: context.engine().currency,
+        ...iconValues(null),
       });
     },
     render: (view, _model, v) =>
@@ -247,9 +254,16 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
         title: v.text('type') === 'CREDIT_CARD' ? 'Add credit card' : 'Add payment source',
         context: 'An account, card or wallet that you own.',
         back: '/accounts',
-        body: form(view, '/accounts/new', html`${ui.hidden('id', v.text('id'))}${accountForm(v, null, false)}`),
+        body: form(view, '/accounts/new', html`${ui.hidden('id', v.text('id'))}${accountForm(v, null, null, false)}`, {
+          files: true,
+        }),
       }),
-    save: (_model, fields) => ({ to: `/accounts/${readAccount(fields, fields.id(), 'ACTIVE')}`, flash: 'Source saved' }),
+    save: async (_model, fields, _req, uploads) => {
+      const id = await withFiles(context, uploads.slice(0, 1), ([picture]) =>
+        readAccount(fields, null, fields.id(), 'ACTIVE', picture),
+      );
+      return { to: `/accounts/${id}`, flash: 'Source saved' };
+    },
   });
 
   web.get(router, '/accounts/:id', (view, req) => {
@@ -280,16 +294,20 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
         dueDay: row.bill_payment_due_date,
         status: row.status,
         description: row.description,
+        ...iconValues(iconOf(row)),
       }),
     render: (view, row, v) =>
       page(view, {
         title: 'Edit payment source',
         context: `${ui.balanceLabel(row)} ${formatMoney(row.balance, row.currency)}, from the posted ledger`,
         back: `/accounts/${row.id}`,
-        body: form(view, `/accounts/${row.id}/edit`, accountForm(v, row, context.writer.hasHistory(row.id))),
+        body: form(view, `/accounts/${row.id}/edit`, accountForm(v, row, iconOf(row), context.writer.hasHistory(row.id)), {
+          files: true,
+        }),
       }),
-    save: (row, fields) => {
-      readAccount(fields, row.id, fields.choice('status', M.SOURCE_STATUS));
+    save: async (row, fields, _req, uploads) => {
+      const status = fields.choice('status', M.SOURCE_STATUS);
+      await withFiles(context, uploads.slice(0, 1), ([picture]) => readAccount(fields, row, row.id, status, picture));
       return { to: `/accounts/${row.id}`, flash: 'Changes saved' };
     },
   });
@@ -385,7 +403,7 @@ ${ui.banner('Recording a snapshot creates no payment or adjustment.')}${ui.actio
       ui.row({
         title: row.name,
         sub: `${M.METHOD_TYPE[row.type]} · ${plural(uses(row.id), 'entry', 'entries')}`,
-        icon: 'phone',
+        badge: recordBadge(view.engine.data.iconOf(row), 'phone'),
         href: row.type === 'UNKNOWN' ? null : `/methods/${row.id}/edit`,
       });
     const archived = rows.filter((row) => row.archived_at !== null);
@@ -402,7 +420,8 @@ ${archived.length > 0 && html`<details class="more"><summary>Archived (${archive
   const methodForm = (path: string, title: string, load: (id: string | null) => M.MethodRow | null) =>
     web.form<M.MethodRow | null>(router, path, {
       load: (req) => load(typeof req.params['id'] === 'string' ? req.params['id'] : null),
-      initial: (row) => Fields.from({ id: row?.id ?? newId(), name: row?.name, type: row?.type ?? 'UPI' }),
+      initial: (row) =>
+        Fields.from({ id: row?.id ?? newId(), name: row?.name, type: row?.type ?? 'UPI', ...iconValues(iconOf(row)) }),
       render: (view, row, v) =>
         page(view, {
           title,
@@ -417,14 +436,19 @@ ${ui.select(
   'type',
   'Type',
   ui.optionsOf(M.METHOD_TYPE).filter(([type]) => type !== 'UNKNOWN'),
-)}${ui.actions(ui.submit('Save method'))}`,
+)}
+${iconFields(v, iconOf(row), { pictures: true })}${ui.actions(ui.submit('Save method'))}`,
+            { files: true },
           )}${row && postButton(view, `/methods/${row.id}/${row.archived_at ? 'restore' : 'archive'}`, row.archived_at ? 'Restore method' : 'Archive method', { icon: 'archive' })}`,
         }),
-      save: (row, fields) => {
-        context.writer.saveMethod({
-          id: row?.id ?? fields.id(),
-          name: fields.required('name', 'Enter a name'),
-          type: fields.choice('type', M.METHOD_TYPE),
+      save: async (row, fields, _req, uploads) => {
+        await withFiles(context, uploads.slice(0, 1), ([picture]) => {
+          context.writer.saveMethod({
+            id: row?.id ?? fields.id(),
+            name: fields.required('name', 'Enter a name'),
+            type: fields.choice('type', M.METHOD_TYPE),
+            icon: readIcon(fields, iconOf(row), picture),
+          });
         });
         return { to: '/methods', flash: 'Method saved' };
       },

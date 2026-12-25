@@ -12,6 +12,7 @@ import com.gajjartejas.expenses.core.model.MeasurementUnit
 import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.model.PaymentSourceStatus
 import com.gajjartejas.expenses.core.model.PaymentSourceType
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.model.RecurringExpenseStatus
 import com.gajjartejas.expenses.core.model.RelationshipType
 import com.gajjartejas.expenses.core.model.TransactionStatus
@@ -51,6 +52,11 @@ data class DraftAttachment(
     val description: String? = null,
 )
 
+/** An icon as a form leaves it. A new [picture] is stored with the record. */
+data class IconDraft(val name: String? = null, val attachmentId: String? = null, val picture: DraftAttachment? = null) {
+    constructor(icon: RecordIcon) : this(icon.name, icon.attachmentId)
+}
+
 data class NewPlatform(val id: String, val name: String, val website: String? = null)
 
 data class ItemDraft(
@@ -68,6 +74,8 @@ data class ItemDraft(
     val description: String? = null,
     val validUntil: LocalDate? = null,
     val attachments: List<DraftAttachment> = emptyList(),
+    /** Null keeps the icon that the record has. The same goes for the drafts below. */
+    val icon: IconDraft? = null,
 )
 
 data class PurchaseLine(
@@ -215,21 +223,22 @@ data class SourceDraft(
     val dueDay: Int? = null,
     val description: String? = null,
     val status: PaymentSourceStatus = PaymentSourceStatus.ACTIVE,
+    val icon: IconDraft? = null,
 )
 
-data class MethodDraft(val id: String, val name: String, val type: PaymentMethodType)
+data class MethodDraft(val id: String, val name: String, val type: PaymentMethodType, val icon: IconDraft? = null)
 
 data class CategoryDraft(
     val id: String,
     val name: String,
     val type: CategoryType,
     val parentId: String? = null,
-    val icon: String? = null,
+    val icon: IconDraft? = null,
     val color: String? = null,
     val description: String? = null,
 )
 
-data class PlatformDraft(val id: String, val name: String, val website: String? = null, val description: String? = null, val logo: DraftAttachment? = null, val logoAttachmentId: String? = null)
+data class PlatformDraft(val id: String, val name: String, val website: String? = null, val description: String? = null, val icon: IconDraft? = null)
 
 data class ExpenseEdit(
     val expenseId: String,

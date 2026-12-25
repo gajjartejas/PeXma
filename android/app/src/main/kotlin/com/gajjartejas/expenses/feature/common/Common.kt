@@ -1,10 +1,7 @@
 package com.gajjartejas.expenses.feature.common
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -13,7 +10,6 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -182,6 +178,7 @@ fun ActivityRowItem(row: ActivityRow, onClick: () -> Unit, showDate: Boolean = f
         },
         amountLabel = label,
         onClick = onClick,
+        leading = row.icon?.let { { RecordBadge(it, LedgerIcons.transaction(row.event.type), rememberEngine()?.snapshot) } },
         accessibilityLabel = buildString {
             append(row.title).append(", ")
             append(if (credit) "received " else if (row.movement == Movement.OUT) "paid " else "moved ")

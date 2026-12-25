@@ -7,6 +7,7 @@ import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseStatus
 import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.model.PaymentSourceType
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.model.RecurringExpenseStatus
 import com.gajjartejas.expenses.core.model.TransactionType
 import com.gajjartejas.expenses.core.money.Currencies
@@ -54,12 +55,13 @@ class RecordsWriter internal constructor(
         val ts = core.now()
         val existing = accounts.sourceById(draft.id).executeAsOneOrNull()
         val balanceKind = draft.type.defaultBalanceKind.name
+        val icon = stored(draft.icon, existing?.run { RecordIcon(icon, icon_attachment_id) }, ts)
         if (existing == null) {
             accounts.insertSource(
                 id = draft.id, name = name, type = draft.type.name, balanceKind = balanceKind, institution = draft.institution?.trim()?.ifEmpty { null },
                 masked = lastFour, currency = draft.currency, openingBalance = draft.openingBalanceMinor, creditLimit = draft.creditLimitMinor,
                 billDate = draft.billDay?.toLong(), dueDate = draft.dueDay?.toLong(), description = draft.description?.trim()?.ifEmpty { null },
-                status = draft.status.name, createdAt = ts, updatedAt = ts,
+                status = draft.status.name, icon = icon.name, iconAttachmentId = icon.attachmentId, createdAt = ts, updatedAt = ts,
             )
             core.audit(EntityType.PAYMENT_SOURCE, draft.id, AuditAction.CREATED, new = buildJsonObject {
                 put("name", name); put("type", draft.type.name); put("currency", draft.currency); put("openingBalanceMinor", draft.openingBalanceMinor)
@@ -74,7 +76,7 @@ class RecordsWriter internal constructor(
                 name = name, type = draft.type.name, institution = draft.institution?.trim()?.ifEmpty { null }, masked = lastFour,
                 currency = draft.currency, openingBalance = draft.openingBalanceMinor, creditLimit = draft.creditLimitMinor,
                 billDate = draft.billDay?.toLong(), dueDate = draft.dueDay?.toLong(), description = draft.description?.trim()?.ifEmpty { null },
-                status = draft.status.name, updatedAt = ts, id = draft.id,
+                status = draft.status.name, icon = icon.name, iconAttachmentId = icon.attachmentId, updatedAt = ts, id = draft.id,
             )
             core.audit(
                 EntityType.PAYMENT_SOURCE, draft.id, AuditAction.UPDATED,
@@ -113,12 +115,13 @@ class RecordsWriter internal constructor(
         val name = draft.name.trim().ifEmpty { fail("Enter a name") }
         val ts = core.now()
         val existing = accounts.methodById(draft.id).executeAsOneOrNull()
+        val icon = stored(draft.icon, existing?.run { RecordIcon(icon, icon_attachment_id) }, ts)
         if (existing == null) {
-            accounts.insertMethod(draft.id, name, draft.type.name, ts, ts)
+            accounts.insertMethod(draft.id, name, draft.type.name, icon.name, icon.attachmentId, ts, ts)
             core.audit(EntityType.PAYMENT_METHOD, draft.id, AuditAction.CREATED, new = buildJsonObject { put("name", name); put("type", draft.type.name) })
         } else {
             if (draft.id == LedgerSeed.UNKNOWN_METHOD_ID && draft.type != PaymentMethodType.UNKNOWN) fail("The Unknown method keeps its type")
-            accounts.updateMethod(name, draft.type.name, ts, draft.id)
+            accounts.updateMethod(name, draft.type.name, icon.name, icon.attachmentId, ts, draft.id)
             core.audit(
                 EntityType.PAYMENT_METHOD, draft.id, AuditAction.UPDATED,
                 previous = buildJsonObject { put("name", existing.name); put("type", existing.type) },
@@ -152,11 +155,12 @@ class RecordsWriter internal constructor(
         }
         val ts = core.now()
         val existing = catalog.categoryById(draft.id).executeAsOneOrNull()
+        val icon = stored(draft.icon, existing?.run { RecordIcon(icon, icon_attachment_id) }, ts)
         if (existing == null) {
-            catalog.insertCategory(draft.id, name, draft.parentId, draft.type.name, draft.icon, draft.color, draft.description?.trim()?.ifEmpty { null }, ts, ts)
+            catalog.insertCategory(draft.id, name, draft.parentId, draft.type.name, icon.name, icon.attachmentId, draft.color, draft.description?.trim()?.ifEmpty { null }, ts, ts)
             core.audit(EntityType.CATEGORY, draft.id, AuditAction.CREATED, new = buildJsonObject { put("name", name); put("parentId", draft.parentId) })
         } else {
-            catalog.updateCategory(name, draft.parentId, draft.type.name, draft.icon, draft.color, draft.description?.trim()?.ifEmpty { null }, ts, draft.id)
+            catalog.updateCategory(name, draft.parentId, draft.type.name, icon.name, icon.attachmentId, draft.color, draft.description?.trim()?.ifEmpty { null }, ts, draft.id)
             core.audit(
                 EntityType.CATEGORY, draft.id, AuditAction.UPDATED,
                 previous = buildJsonObject { put("name", existing.name); put("parentId", existing.parent_id) },
@@ -175,13 +179,13 @@ class RecordsWriter internal constructor(
     fun savePlatform(draft: PlatformDraft): String = core.write {
         val name = draft.name.trim().ifEmpty { fail("Enter a name") }
         val ts = core.now()
-        val logoId = draft.logo?.let { insertAttachment(it, ts); it.id } ?: draft.logoAttachmentId
         val existing = catalog.platformById(draft.id).executeAsOneOrNull()
+        val icon = stored(draft.icon, existing?.run { RecordIcon(icon, logo_attachment_id) }, ts)
         if (existing == null) {
-            catalog.insertPlatform(draft.id, name, draft.website?.trim()?.ifEmpty { null }, logoId, draft.description?.trim()?.ifEmpty { null }, ts, ts)
+            catalog.insertPlatform(draft.id, name, draft.website?.trim()?.ifEmpty { null }, icon.name, icon.attachmentId, draft.description?.trim()?.ifEmpty { null }, ts, ts)
             core.audit(EntityType.PLATFORM, draft.id, AuditAction.CREATED, new = buildJsonObject { put("name", name); put("website", draft.website) })
         } else {
-            catalog.updatePlatform(name, draft.website?.trim()?.ifEmpty { null }, logoId, draft.description?.trim()?.ifEmpty { null }, ts, draft.id)
+            catalog.updatePlatform(name, draft.website?.trim()?.ifEmpty { null }, icon.name, icon.attachmentId, draft.description?.trim()?.ifEmpty { null }, ts, draft.id)
             core.audit(
                 EntityType.PLATFORM, draft.id, AuditAction.UPDATED,
                 previous = buildJsonObject { put("name", existing.name); put("website", existing.website) },
@@ -214,7 +218,7 @@ class RecordsWriter internal constructor(
                 isVirtual = if (draft.category.isVirtual) 1L else 0L, frequency = draft.classification.frequency.name,
                 predictability = draft.classification.predictability.name, necessity = draft.classification.necessity.name,
                 description = draft.description?.trim()?.ifEmpty { null }, validUntil = draft.validUntil?.let(Iso::date),
-                updatedAt = ts, id = draft.id,
+                icon = if (draft.icon == null) existing.icon else draft.icon.name, updatedAt = ts, id = draft.id,
             )
             catalog.deleteItemCategories(draft.id)
             draft.catalogCategoryIds.distinct().forEach { catalog.insertItemCategory(draft.id, it) }
@@ -240,7 +244,7 @@ class RecordsWriter internal constructor(
             sizeUnit = draft.sizeUnit?.name, isVirtual = if (draft.category.isVirtual) 1L else 0L,
             frequency = draft.classification.frequency.name, predictability = draft.classification.predictability.name,
             necessity = draft.classification.necessity.name, description = draft.description?.trim()?.ifEmpty { null },
-            validUntil = draft.validUntil?.let(Iso::date), createdAt = ts, updatedAt = ts,
+            validUntil = draft.validUntil?.let(Iso::date), icon = draft.icon?.name, createdAt = ts, updatedAt = ts,
         )
         draft.catalogCategoryIds.distinct().forEach { catalog.insertItemCategory(draft.id, it) }
         draft.attachments.forEach { a ->
@@ -276,7 +280,7 @@ class RecordsWriter internal constructor(
         val title = edit.title.trim().ifEmpty { fail("Enter a title") }
         val ts = core.now()
         val platformId = edit.newPlatform?.let { p ->
-            catalog.insertPlatform(p.id, p.name.trim().ifEmpty { fail("Enter a merchant name") }, p.website, null, null, ts, ts)
+            catalog.insertPlatform(p.id, p.name.trim().ifEmpty { fail("Enter a merchant name") }, p.website, null, null, null, ts, ts)
             core.audit(EntityType.PLATFORM, p.id, AuditAction.CREATED, new = buildJsonObject { put("name", p.name) })
             p.id
         } ?: edit.platformId
@@ -438,6 +442,14 @@ class RecordsWriter internal constructor(
             new = buildJsonObject { put("nextDueDate", Iso.date(next)); put("status", status.name) },
             description = "Payment recorded",
         )
+    }
+
+    /** The icon to store, together with its picture when that is new: as the form left it, or as it was. */
+    private fun stored(icon: IconDraft?, before: RecordIcon?, ts: String): RecordIcon {
+        if (icon == null) return before ?: RecordIcon.NONE
+        val picture = icon.picture ?: return RecordIcon(icon.name, icon.attachmentId)
+        insertAttachment(picture, ts)
+        return RecordIcon(null, picture.id)
     }
 
     // ---------------------------------------------------------------------------------------------

@@ -43,6 +43,7 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.ledger.Posting
 import com.gajjartejas.expenses.reporting.SpendingEngine
 import java.time.Instant
@@ -168,7 +169,8 @@ internal fun EntryRow(engine: SpendingEngine, item: SourceEntry, zone: ZoneId, o
     val credit = entry.direction == EntryDirection.CREDIT
     val pending = event.status == TransactionStatus.PENDING
     val void = event.status == TransactionStatus.FAILED || event.status == TransactionStatus.CANCELLED
-    val title = engine.row(event).title
+    val row = engine.row(event)
+    val title = row.title
     val date = LedgerDates.day(LedgerDates.localDate(event.effectiveInstant, zone))
     val method = entry.methodId?.let { engine.snapshot.methodById[it] }?.takeIf { it.type != PaymentMethodType.UNKNOWN }?.name
     val subtitle = listOfNotNull(date, event.type.label, method).joinToString(" · ")
@@ -193,6 +195,7 @@ internal fun EntryRow(engine: SpendingEngine, item: SourceEntry, zone: ZoneId, o
         },
         amountLabel = label,
         onClick = onClick,
+        leading = row.icon?.let { { RecordBadge(it, LedgerIcons.transaction(event.type), engine.snapshot) } },
         accessibilityLabel = buildString {
             append(title).append(", ")
             append(if (credit) "credit " else "debit ")

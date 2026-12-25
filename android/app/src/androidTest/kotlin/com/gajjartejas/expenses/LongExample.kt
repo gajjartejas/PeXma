@@ -40,7 +40,7 @@ internal object LongExample {
             }
             before.methods.filter { it.type != PaymentMethodType.UNKNOWN }.forEach { records.saveMethod(MethodDraft(it.id, "${it.name} for household bills", it.type)) }
             before.categories.forEach { c ->
-                categories[c.name]?.let { records.saveCategory(CategoryDraft(c.id, it, CategoryType.EXPENSE, c.parentId, c.icon)) }
+                categories[c.name]?.let { records.saveCategory(CategoryDraft(c.id, it, CategoryType.EXPENSE, c.parentId)) }
             }
             before.platforms.forEach { records.savePlatform(PlatformDraft(it.id, "${it.name} Seller Services Private Limited", it.website, "A long description that says what this merchant sells and where")) }
             before.items.forEach { i ->

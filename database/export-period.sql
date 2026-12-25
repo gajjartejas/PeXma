@@ -80,6 +80,9 @@ DELETE FROM payment_source_attachment;
 DELETE FROM attachment WHERE id NOT IN (
     SELECT attachment_id FROM expense_attachment UNION SELECT attachment_id FROM financial_transaction_attachment
     UNION SELECT attachment_id FROM item_attachment UNION SELECT logo_attachment_id FROM platform WHERE logo_attachment_id IS NOT NULL
+    UNION SELECT icon_attachment_id FROM payment_source WHERE icon_attachment_id IS NOT NULL
+    UNION SELECT icon_attachment_id FROM payment_method WHERE icon_attachment_id IS NOT NULL
+    UNION SELECT icon_attachment_id FROM category WHERE icon_attachment_id IS NOT NULL
 );
 
 DELETE FROM audit_log WHERE entity_id NOT IN (

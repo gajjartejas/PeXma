@@ -5,6 +5,18 @@ import com.gajjartejas.expenses.core.money.Money
 import java.time.Instant
 import java.time.LocalDate
 
+/**
+ * A small picture for a record: the user's own one, or else [name], which is one of the app's icons or an emoji. Both are
+ * null when nobody chose anything.
+ */
+data class RecordIcon(val name: String? = null, val attachmentId: String? = null) {
+    val isEmpty get() = name == null && attachmentId == null
+
+    companion object {
+        val NONE = RecordIcon()
+    }
+}
+
 data class PaymentSource(
     val id: String,
     val name: String,
@@ -19,6 +31,7 @@ data class PaymentSource(
     val dueDay: Int?,
     val description: String?,
     val status: PaymentSourceStatus,
+    val icon: RecordIcon,
     val createdAt: Instant,
     val archivedAt: Instant?,
 ) {
@@ -43,6 +56,7 @@ data class PaymentMethod(
     val id: String,
     val name: String,
     val type: PaymentMethodType,
+    val icon: RecordIcon,
     val archivedAt: Instant?,
 ) {
     val isArchived get() = archivedAt != null
@@ -53,7 +67,7 @@ data class Category(
     val name: String,
     val parentId: String?,
     val type: CategoryType,
-    val icon: String?,
+    val icon: RecordIcon,
     val color: String?,
     val description: String?,
     val archivedAt: Instant?,
@@ -65,7 +79,7 @@ data class Platform(
     val id: String,
     val name: String,
     val website: String?,
-    val logoAttachmentId: String?,
+    val icon: RecordIcon,
     val description: String?,
     val archivedAt: Instant?,
 ) {
@@ -86,6 +100,8 @@ data class Item(
     val classification: Classification,
     val description: String?,
     val validUntil: LocalDate?,
+    /** Without one, the first photo stands for the item. */
+    val icon: RecordIcon,
     val archivedAt: Instant?,
     val catalogCategoryIds: List<String>,
     val attachmentIds: List<String>,

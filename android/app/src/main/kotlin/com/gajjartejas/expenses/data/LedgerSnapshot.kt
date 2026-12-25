@@ -2,6 +2,7 @@ package com.gajjartejas.expenses.data
 
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.model.AttachmentRecord
+import com.gajjartejas.expenses.core.model.AttachmentType
 import com.gajjartejas.expenses.core.model.BalanceSnapshot
 import com.gajjartejas.expenses.core.model.Budget
 import com.gajjartejas.expenses.core.model.Category
@@ -13,6 +14,7 @@ import com.gajjartejas.expenses.core.model.Link
 import com.gajjartejas.expenses.core.model.PaymentMethod
 import com.gajjartejas.expenses.core.model.PaymentSource
 import com.gajjartejas.expenses.core.model.Platform
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.model.RecurringExpense
 import com.gajjartejas.expenses.core.model.RelationshipType
 import com.gajjartejas.expenses.core.model.TransactionType
@@ -115,6 +117,18 @@ class LedgerSnapshot(
     /** The expense an event belongs to directly, or through its related purchase. */
     fun effectiveExpense(event: LedgerEvent): Expense? =
         event.expenseId?.let { expenseById[it] } ?: relatedPurchase(event)?.expenseId?.let { expenseById[it] }
+
+    /** What stands for an expense in lists: the icon that its merchant has, or else that of its category. */
+    fun iconOf(expense: Expense?, categoryId: String? = null): RecordIcon? =
+        expense?.platformId?.let { platformById[it]?.icon }?.takeUnless { it.isEmpty } ?: categoryIcon(categoryId ?: expense?.categoryIds?.firstOrNull())
+
+    private fun categoryIcon(id: String?): RecordIcon? = id?.let { categoryById[it]?.icon }?.takeUnless { it.isEmpty }
+
+    /** What stands for an item: its own icon, its first photo, or the icon of its category. */
+    fun iconOf(item: Item): RecordIcon? =
+        item.icon.takeUnless { it.isEmpty }
+            ?: item.attachmentIds.firstOrNull { attachmentById[it]?.type == AttachmentType.IMAGE }?.let { RecordIcon(attachmentId = it) }
+            ?: categoryIcon(item.catalogCategoryIds.firstOrNull())
 
     fun attachmentsFor(owner: AttachmentOwner): List<AttachmentRecord> = when (owner.kind) {
         AttachmentOwner.Kind.EXPENSE -> expenseById[owner.id]?.attachmentIds

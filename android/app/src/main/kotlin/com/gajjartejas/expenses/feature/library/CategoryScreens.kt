@@ -1,23 +1,16 @@
 package com.gajjartejas.expenses.feature.library
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Category
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Unarchive
@@ -34,15 +27,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.core.model.Category
 import com.gajjartejas.expenses.core.model.CategoryType
 import com.gajjartejas.expenses.core.model.EntityType
-import com.gajjartejas.expenses.core.ui.LedgerIcons
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.ui.components.AddButton
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ChoiceChips
@@ -63,6 +54,9 @@ import com.gajjartejas.expenses.core.ui.components.StatusPill
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.Choice
 import com.gajjartejas.expenses.feature.common.ChooseField
+import com.gajjartejas.expenses.feature.common.IconChoice
+import com.gajjartejas.expenses.feature.common.IconField
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
@@ -206,7 +200,7 @@ fun CategoriesScreen(nav: NavController) {
                             LedgerRow(
                                 title = snapshot.categoryPath(c.id),
                                 subtitle = "Kept on past records · hidden from pickers",
-                                icon = LedgerIcons.category(c.icon),
+                                leading = { RecordBadge(c.icon, Icons.Outlined.Category, snapshot) },
                                 trailing = { StatusPill("Archived") },
                                 onClick = { nav.navigate(EditCategoryRoute(categoryId = c.id)) },
                             )
@@ -229,7 +223,7 @@ private fun CategoryTree(tree: List<CategoryNode>, uses: Map<String, CategoryUse
             LedgerRow(
                 title = c.name,
                 subtitle = parentNote + useText(uses[c.id]),
-                icon = LedgerIcons.category(c.icon),
+                leading = { RecordBadge(c.icon, Icons.Outlined.Category, snapshot) },
                 modifier = Modifier.padding(start = indent),
                 trailing = {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -277,7 +271,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
     var name by rememberSaveable(id) { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
     var type by rememberSaveable(id) { mutableStateOf(existing?.type ?: initialParent?.let { snapshot.categoryById[it]?.type } ?: CategoryType.EXPENSE) }
     var parent by rememberSaveable(id) { mutableStateOf(initialParent) }
-    var icon by rememberSaveable(id) { mutableStateOf(existing?.icon) }
+    var icon by rememberSaveable(id, stateSaver = IconChoice.Saver) { mutableStateOf(IconChoice(existing?.icon ?: RecordIcon.NONE)) }
     var description by rememberSaveable(id) { mutableStateOf(existing?.description.orEmpty()) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
@@ -294,7 +288,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
     fun save() {
         attempted = true
         if (trimmed.isEmpty() || duplicate) return
-        val draft = CategoryDraft(id, trimmed, type, parent, icon, existing?.color, description.trim().ifEmpty { null })
+        val draft = CategoryDraft(id, trimmed, type, parent, icon.toDraft(), existing?.color, description.trim().ifEmpty { null })
         submitter.run({ ledger.records { saveCategory(draft) } }) { if (existing != null || !nav.returnAddedCategory(id, type)) nav.popBackStack() }
     }
 
@@ -320,6 +314,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
             InfoBanner("This category is archived. It stays on past expenses and in reports but is hidden from pickers.", icon = Icons.Outlined.Archive)
         }
         LedgerTextField(name, { name = it }, "Name", error = nameError, capitalization = androidx.compose.ui.text.input.KeyboardCapitalization.Words)
+        IconField(nav, trimmed.ifEmpty { "Category" }, icon, { icon = it }, Icons.Outlined.Category)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             ChoiceChips(CategoryType.entries, setOf(type), { it.label }, { type = it })
@@ -329,7 +324,6 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
             nav, "Parent category", Choice.CATEGORY, parent, { parent = it }, none = "None · top level", exclude = id,
             supporting = "Reports for a parent include its subcategories. A category cannot sit under itself or its subcategories.",
         )
-        IconChooser(selected = icon, onSelect = { icon = it })
         LedgerTextField(description, { description = it }, "Description", singleLine = false, minLines = 3, supporting = "Optional. What belongs here?")
         if (existing != null) {
             SectionHeader("Manage")
@@ -365,50 +359,6 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
                 submitter.run({ ledger.records { setCategoryArchived(id, true) } }) { nav.popBackStack() }
             },
             onDismiss = { confirmArchive = false },
-        )
-    }
-}
-
-private fun iconName(key: String) = key.replace('_', ' ').replaceFirstChar { it.uppercase() }
-
-/** A grid of outlined icons; the selected one carries a check mark. Tapping it again clears the choice. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun IconChooser(selected: String?, onSelect: (String?) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Icon", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            LedgerIcons.categoryChoices.forEach { (key, vector) ->
-                val isSelected = key == selected
-                Box(
-                    Modifier.size(52.dp)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            RoundedCornerShape(12.dp),
-                        )
-                        .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(if (isSelected) null else key) })
-                        .semantics { contentDescription = iconName(key) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        vector, contentDescription = null,
-                        tint = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (isSelected) {
-                        Box(
-                            Modifier.align(Alignment.TopEnd).padding(3.dp).size(16.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(12.dp))
-                        }
-                    }
-                }
-            }
-        }
-        Text(
-            if (selected == null) "No icon chosen · the default category icon is used" else "Selected: ${iconName(selected)}",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

@@ -6,6 +6,7 @@ import com.gajjartejas.expenses.core.model.EntryDirection
 import com.gajjartejas.expenses.core.model.Expense
 import com.gajjartejas.expenses.core.model.LedgerEvent
 import com.gajjartejas.expenses.core.model.Link
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.model.RecurringExpense
 import com.gajjartejas.expenses.core.model.RelationshipType
 import com.gajjartejas.expenses.core.model.TransactionStatus
@@ -83,6 +84,8 @@ data class ActivityRow(
     val impact: SpendingImpact?,
     val expenseId: String?,
     val kindLabel: String,
+    /** What stands for a purchase. Null for other events and when neither the merchant nor the category has an icon. */
+    val icon: RecordIcon?,
 ) {
     val isPending get() = event.status == TransactionStatus.PENDING
     val hasNoSpendingImpact get() = impact == null
@@ -349,6 +352,7 @@ class SpendingEngine(val snapshot: LedgerSnapshot, val context: ReportContext) {
             event = event, title = title, subtitle = subtitle,
             date = LedgerDates.localDate(event.effectiveInstant, this.context.zone), movement = movement,
             amount = event.money, impact = impact(event), expenseId = expense?.id, kindLabel = kindLabel,
+            icon = if (event.type == TransactionType.PURCHASE) snapshot.iconOf(expense, event.allocations.firstOrNull()?.categoryId) else null,
         )
     }
 

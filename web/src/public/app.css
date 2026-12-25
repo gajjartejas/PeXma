@@ -353,6 +353,14 @@ a.row:hover {
   background: var(--credit-box);
   color: var(--credit);
 }
+.i.solid {
+  fill: currentColor;
+  stroke: none;
+}
+.badge .emoji {
+  font-size: 1.25rem;
+  line-height: 1;
+}
 .badge img {
   width: 100%;
   height: 100%;

@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
@@ -28,7 +27,6 @@ import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -63,11 +61,8 @@ import coil3.compose.AsyncImage
 import com.gajjartejas.expenses.LocalAppContainer
 import com.gajjartejas.expenses.core.model.AttachmentRecord
 import com.gajjartejas.expenses.core.model.AttachmentType
-import com.gajjartejas.expenses.core.model.Platform
-import com.gajjartejas.expenses.core.ui.components.IconBadge
 import com.gajjartejas.expenses.core.ui.components.RowText
 import com.gajjartejas.expenses.core.ui.theme.Dimens
-import com.gajjartejas.expenses.data.LedgerSnapshot
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -151,22 +146,6 @@ internal fun AttachmentThumb(record: AttachmentRecord, modifier: Modifier = Modi
         ) {
             Icon(attachmentIcon(record.type), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-    }
-}
-
-/** The merchant logo in a circle, or a storefront badge. */
-@Composable
-internal fun MerchantLogo(platform: Platform, snapshot: LedgerSnapshot, size: Dp = 40.dp) {
-    val files = LocalAppContainer.current.files
-    val record = platform.logoAttachmentId?.let { snapshot.attachmentById[it] }
-    if (record != null) {
-        val file = remember(record.id) { files.file(record.thumbnailPath ?: record.localPath) }
-        AsyncImage(
-            model = file, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        )
-    } else {
-        IconBadge(Icons.Outlined.Storefront, Modifier.size(size), container = MaterialTheme.colorScheme.surfaceContainerHighest, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

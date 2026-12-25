@@ -111,7 +111,6 @@ function step(sql: Sql, writer: LedgerWriter, pick: (below: number) => number): 
         name: `Name ${pick(1000)}`,
         type: 'EXPENSE',
         parentId: null,
-        icon: null,
         description: null,
       });
       return;

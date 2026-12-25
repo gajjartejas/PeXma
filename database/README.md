@@ -16,7 +16,7 @@ Use one SQLite database in the app’s private storage on Android and iOS. This 
 
 ## Opening the database
 
-Enable foreign keys on **every connection**, before starting a transaction. Read `PRAGMA user_version` at startup. On a new empty database at version 0, execute the entire migration once on one connection. It opens and commits its own transaction and sets version 1. Roll back on an error. After version 1, apply [the mobile migration](002_mobile.sql) to reach version 2. Run both migrations in order on a fresh install. Then apply [the sync migration](003_sync.sql) to reach version 3, and open version 3 directly. Future upgrades use ordered migrations that preserve existing records. The mobile migration normalizes card suffixes, adds searchable item categories and leaves older subscription classifications unknown.
+Enable foreign keys on **every connection**, before starting a transaction. Read `PRAGMA user_version` at startup. On a new empty database at version 0, execute the entire migration once on one connection. It opens and commits its own transaction and sets version 1. Roll back on an error. After version 1, apply [the mobile migration](002_mobile.sql) to reach version 2. Run both migrations in order on a fresh install. Then apply [the sync migration](003_sync.sql) to reach version 3, and [the icon migration](004_icons.sql) to reach version 4. Open version 4 directly. Future upgrades use ordered migrations that preserve existing records. The mobile migration normalizes card suffixes, adds searchable item categories and leaves older subscription classifications unknown.
 
 Generate UUID v4 identifiers in the application. Use integer minor units within JavaScript’s safe integer range. Bind amounts as integers. Store instants as normalized UTC ISO 8601 strings and calendar dates as YYYY-MM-DD. The application supplies creation and modification times. A populated archived_at supplies the entity’s archive flag. Category and attachment arrays in TypeScript are projections of association rows.
 
@@ -41,6 +41,10 @@ Accounts, expenses and payments are archived, never deleted, and the server refu
 ## Exports
 
 Both apps run these scripts on a copy of the ledger, never on the ledger itself. [One](export-whole.sql) turns it into a ledger that has never synced, which the phone can restore. [The other](export-period.sql) cuts it down to a period, for reading: it keeps the period’s transactions with the purchases they belong to, and changes the opening balances so that the closing ones are right.
+
+## Icons
+
+A category, merchant, account, payment method or item can have an `icon`: a name from [the shared list](../shared/icons.json) or an emoji. All but items can have a picture instead, stored as an attachment. An app that does not know a name shows its usual icon. Both apps draw the icons of the list themselves, so add a new one to the list and to both apps.
 
 ## Worked postings
 

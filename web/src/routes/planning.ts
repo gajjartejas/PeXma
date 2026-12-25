@@ -13,7 +13,6 @@ import {
 } from '../reporting/engine.js';
 import { daysBetween, formatDay, formatDayShort, formatMonth, formatRange, type LocalDate, localDate } from '../time.js';
 import { type Html, html } from '../views/html.js';
-import { categoryIcon } from '../views/icons.js';
 import { form, page, postButton, tool, type View } from '../views/layout.js';
 import * as ui from '../views/ui.js';
 import { FieldError, Fields } from '../web/fields.js';
@@ -40,6 +39,7 @@ import {
   yesNoText,
   yesNoValue,
 } from './common.js';
+import { recordBadge } from './recordIcon.js';
 
 // Analytics ----------------------------------------------------------------------------------------------------------------
 
@@ -77,7 +77,7 @@ function categoryRows(engine: Engine, lines: readonly CategoryLine[], total: Tot
   return ui.group(
     ...lines.map((line) => {
       const part = share(line.net, total.net);
-      return html`<a class="row" href="/analytics/category/${line.id ?? 'none'}"><span class="badge">${ui.iconOf(categoryIcon(engine.data.category.get(line.id ?? '')?.icon))}</span>
+      return html`<a class="row" href="/analytics/category/${line.id ?? 'none'}"><span class="badge">${recordBadge(engine.data.iconOf(engine.data.category.get(line.id ?? '')), 'tag')}</span>
 <span class="text"><b>${line.name}</b><progress max="100" value="${(part * 100).toFixed(1)}"></progress><small>${plural(line.count, 'posting')} · ${Math.round(part * 100)}%</small></span>
 <span class="end"><span class="${line.net < 0 ? 'credit' : ''}">${formatMoney(line.net, engine.currency)}</span></span></a>`;
     }),
@@ -162,7 +162,7 @@ ${ui.section('Plan and review')}${ui.group(
       context: id === null ? context(view) : `${data.categoryPath(id)} · ${context(view)}`,
       back: '/analytics',
       body: html`${rangeFields(view, `/analytics/category/${id ?? 'none'}`)}${ui.summary(`Net in ${name}`, formatMoney(net, engine.currency), html`<p class="context">${children.length > 0 || (wanted?.size ?? 0) > 1 ? 'Includes the categories below it' : plural(rows.length, 'posting')}</p>`)}
-${children.length > 0 && html`${ui.section('Below this category')}${ui.group(...children.map((line) => ui.row({ title: line.name, sub: plural(line.count, 'posting'), icon: categoryIcon(data.category.get(line.id ?? '')?.icon), href: `/analytics/category/${line.id}`, amount: formatMoney(line.net, engine.currency) })))}`}
+${children.length > 0 && html`${ui.section('Below this category')}${ui.group(...children.map((line) => ui.row({ title: line.name, sub: plural(line.count, 'posting'), badge: recordBadge(data.iconOf(data.category.get(line.id ?? '')), 'tag'), href: `/analytics/category/${line.id}`, amount: formatMoney(line.net, engine.currency) })))}`}
 ${ui.section('Signed amounts')}${
   rows.length === 0
     ? ui.empty('chart', 'Nothing in this range', 'Choose other dates to see postings in this category.')
@@ -209,7 +209,10 @@ ${[...accounts].map(([sourceId, rows]) => {
       return ui.row({
         title: label,
         sub: plural(line.count, 'posting'),
-        icon: source ? SOURCE_ICON[source.type] : 'wallet',
+        badge: recordBadge(
+          engine.data.iconOf(method) ?? engine.data.iconOf(source),
+          source ? SOURCE_ICON[source.type] : 'wallet',
+        ),
         amount: formatMoney(line.net, engine.currency),
         tone: line.net < 0 ? 'credit' : null,
       });

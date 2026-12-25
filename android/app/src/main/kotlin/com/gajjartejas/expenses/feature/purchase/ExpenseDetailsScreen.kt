@@ -49,6 +49,7 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.feature.accounts.ActionChips
 import com.gajjartejas.expenses.feature.accounts.ChipAction
+import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.navigation.ArchiveExpenseRoute
@@ -155,7 +156,7 @@ fun ExpenseDetailsScreen(nav: NavController, expenseId: String) {
                                 item?.category?.label,
                                 item?.catalogCategoryIds?.firstOrNull()?.let(snapshot::categoryName),
                             ).joinToString(" · "),
-                            icon = LedgerIcons.category(item?.catalogCategoryIds?.firstOrNull()?.let { snapshot.categoryById[it]?.icon }),
+                            leading = { RecordBadge(item?.let(snapshot::iconOf), Icons.Outlined.Inventory2, snapshot) },
                             amount = line.lineTotalMinor?.let { MoneyFormatter.format(it, line.currency ?: currency) },
                             onClick = item?.let { { nav.navigate(CatalogItemRoute(it.id)) } },
                         )

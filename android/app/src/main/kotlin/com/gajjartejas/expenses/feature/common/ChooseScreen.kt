@@ -46,7 +46,7 @@ import com.gajjartejas.expenses.core.model.CategoryType
 import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.model.PaymentSource
 import com.gajjartejas.expenses.core.model.PaymentSourceType
-import com.gajjartejas.expenses.core.model.Platform
+import com.gajjartejas.expenses.core.model.RecordIcon
 import com.gajjartejas.expenses.core.ui.LedgerIcons
 import com.gajjartejas.expenses.core.ui.components.AmountTone
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
@@ -65,7 +65,7 @@ import com.gajjartejas.expenses.core.ui.components.ValueField
 import com.gajjartejas.expenses.core.ui.components.color
 import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.data.LedgerSnapshot
-import com.gajjartejas.expenses.feature.library.MerchantLogo
+import com.gajjartejas.expenses.feature.accounts.methodIcon
 import com.gajjartejas.expenses.feature.library.categoryTrees
 import com.gajjartejas.expenses.feature.library.displayHost
 import com.gajjartejas.expenses.navigation.AddSourceRoute
@@ -126,6 +126,7 @@ fun ChooseField(
     ValueField(
         label, selected?.let { snapshot?.choiceName(choice, it) } ?: none ?: placeholder, Icons.AutoMirrored.Outlined.KeyboardArrowRight,
         open = false, supporting = supporting, error = error,
+        leading = selected?.let { id -> snapshot?.choiceIcon(choice, id) }?.let { (icon, fallback) -> { RecordBadge(icon, fallback, snapshot, size = 24.dp) } },
         modifier = modifier.clickable(interactionSource = null, indication = null, onClickLabel = "Choose", role = Role.Button) {
             nav.navigate(
                 ChooseRoute(
@@ -166,6 +167,14 @@ private fun LedgerSnapshot.choiceName(choice: Choice, id: String): String? = whe
     Choice.ACCOUNT -> sourceById[id]?.let { "${it.displayName} · ${it.currency}" }
     Choice.METHOD -> methodById[id]?.name
     Choice.CATEGORY -> categoryById[id]?.let { categoryPath(id) }
+}
+
+/** The icon of a record and what is shown when it has none. */
+private fun LedgerSnapshot.choiceIcon(choice: Choice, id: String): Pair<RecordIcon, ImageVector>? = when (choice) {
+    Choice.MERCHANT -> platformById[id]?.let { it.icon to choice.icon }
+    Choice.ACCOUNT -> sourceById[id]?.let { it.icon to LedgerIcons.source(it.type) }
+    Choice.METHOD -> methodById[id]?.let { it.icon to methodIcon(it.type) }
+    Choice.CATEGORY -> categoryById[id]?.let { it.icon to choice.icon }
 }
 
 // The answer travels in the saved state of the form's place in the navigation, so it arrives even after Android stopped the app.
@@ -225,8 +234,9 @@ private class ChoiceRow(
     val subtitle: String?,
     /** What a search looks through. */
     val words: String,
-    val icon: ImageVector,
-    val merchant: Platform? = null,
+    /** What the record has for an icon, and what is shown without one. */
+    val icon: RecordIcon,
+    val fallback: ImageVector,
     val account: PaymentSource? = null,
     val depth: Int = 0,
     /** The categories above this one. */
@@ -239,25 +249,25 @@ private fun choices(snapshot: LedgerSnapshot, route: ChooseRoute): List<ChoiceRo
     val archived = "Archived"
     return when (route.choice) {
         Choice.MERCHANT -> snapshot.platforms.filter { !it.isArchived || it.id in keep }.sortedBy { it.name.lowercase() }.map {
-            ChoiceRow(it.id, it.name, displayHost(it.website), "${it.name} ${it.website.orEmpty()}", Choice.MERCHANT.icon, merchant = it, note = archived.takeIf { _ -> it.isArchived })
+            ChoiceRow(it.id, it.name, displayHost(it.website), "${it.name} ${it.website.orEmpty()}", it.icon, Choice.MERCHANT.icon, note = archived.takeIf { _ -> it.isArchived })
         }
         Choice.ACCOUNT -> snapshot.sources
             .filter { it.id != route.exclude && (it.id in keep || it.isUsable && route.takesAccount(it.isLiability, it.currency)) }
             .map {
                 val about = listOfNotNull(it.type.label, it.institution).joinToString(" · ")
-                ChoiceRow(it.id, it.displayName, about, "${it.name} ${it.maskedNumber.orEmpty()} $about ${it.currency}", LedgerIcons.source(it.type), account = it, note = archived.takeIf { _ -> it.isArchived })
+                ChoiceRow(it.id, it.displayName, about, "${it.name} ${it.maskedNumber.orEmpty()} $about ${it.currency}", it.icon, LedgerIcons.source(it.type), account = it, note = archived.takeIf { _ -> it.isArchived })
             }
         // Without a choice to leave it empty, a payment that must have a method can still be marked as unknown.
         Choice.METHOD -> snapshot.methods
             .filter { it.id in keep || !it.isArchived && (route.none == null || it.type != PaymentMethodType.UNKNOWN) }
             .sortedWith(compareBy({ it.type == PaymentMethodType.UNKNOWN }, { it.name.lowercase() }))
-            .map { ChoiceRow(it.id, it.name, it.type.label.takeIf { label -> label != it.name }, "${it.name} ${it.type.label}", Choice.METHOD.icon, note = archived.takeIf { _ -> it.isArchived }) }
+            .map { ChoiceRow(it.id, it.name, it.type.label.takeIf { label -> label != it.name }, "${it.name} ${it.type.label}", it.icon, methodIcon(it.type), note = archived.takeIf { _ -> it.isArchived }) }
         Choice.CATEGORY -> {
             val excluded = route.exclude?.let(snapshot::withDescendants).orEmpty()
             val offered = snapshot.categories.filter { it.id in keep || !it.isArchived && it.id !in excluded && (!route.expenseOnly || it.type == CategoryType.EXPENSE) }
             categoryTrees(offered).flatten().map { (category, depth) ->
                 ChoiceRow(
-                    category.id, category.name, null, snapshot.categoryPath(category.id), LedgerIcons.category(category.icon), depth = depth,
+                    category.id, category.name, null, snapshot.categoryPath(category.id), category.icon, Choice.CATEGORY.icon, depth = depth,
                     parents = snapshot.ancestors(category.id).reversed().joinToString(" › ") { it.name },
                     note = if (category.isArchived) archived else category.type.label.takeIf { category.type != CategoryType.EXPENSE },
                 )
@@ -375,7 +385,7 @@ private fun ChoiceLine(row: ChoiceRow, picked: Boolean, multiple: Boolean, snaps
         Modifier.fillMaxWidth().then(press).padding(start = 16.dp + if (searching) 0.dp else 28.dp * row.depth, end = 16.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        if (row.merchant != null) MerchantLogo(row.merchant, snapshot) else ChoiceBadge(row.icon)
+        RecordBadge(row.icon, row.fallback, snapshot)
         RowText(
             row.title, row.subtitle ?: parents, row.account?.let { money(snapshot.balanceOf(it.id), it.currency) }, AmountTone.NEUTRAL.color(),
             row.account?.balanceLabel, Modifier.weight(1f),

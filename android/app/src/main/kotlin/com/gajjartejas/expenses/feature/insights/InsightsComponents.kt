@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -154,7 +153,7 @@ fun ShareRow(
     negative: Boolean,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
-    icon: ImageVector? = null,
+    leading: (@Composable () -> Unit)? = null,
     amountLabel: String? = null,
     onClick: (() -> Unit)? = null,
     accessibilityLabel: String? = null,
@@ -167,14 +166,12 @@ fun ShareRow(
         LedgerRow(
             title = title,
             subtitle = subtitle,
-            icon = icon,
-            iconContainer = if (negative) LedgerTheme.colors.creditContainer else null,
-            iconTint = if (negative) LedgerTheme.colors.credit else null,
+            leading = leading,
             amount = amount,
             amountTone = if (negative) AmountTone.CREDIT else AmountTone.NEUTRAL,
             amountLabel = amountLabel,
         )
-        ShareBar(fraction, negative, Modifier.padding(start = if (icon != null) 70.dp else 16.dp, end = 16.dp, bottom = 12.dp))
+        ShareBar(fraction, negative, Modifier.padding(start = if (leading != null) 70.dp else 16.dp, end = 16.dp, bottom = 12.dp))
     }
 }
 
