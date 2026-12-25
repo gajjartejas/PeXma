@@ -246,6 +246,20 @@ describe('what an agent can answer', () => {
     ]);
   });
 
+  it('does not take one part of a mixed order for the usual category of a shop', async () => {
+    const items = [
+      { name: 'Lip balm', unit_price: '200', category: 'Skin care' },
+      { name: 'T-shirt', unit_price: '500', category: 'Clothing' },
+    ];
+    await enter('1111', [{ date: '2023-05-10', amount: '700', text: 'MYNTRA', merchant: 'Myntra', items }], 'may 2023');
+    await enter('1111', [{ date: '2023-06-10', amount: '900', text: 'MYNTRA', merchant: 'Myntra' }], 'june 2023');
+    expect(list(await ask({ merchant: 'Myntra', by: 'subcategory' }))).toEqual([
+      ['Uncategorized', '900'],
+      ['Shopping › Clothing', '500'],
+      ['Health › Skin care', '200'],
+    ]);
+  });
+
   it('counts exactly what the screens count', async () => {
     const engine = server.context.engine();
     for (const range of [NOVEMBER, LAST_YEAR, THIS_YEAR]) {

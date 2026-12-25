@@ -168,14 +168,16 @@ export class Names {
     );
   }
 
-  /** The category of the merchant's latest purchase. */
+  /** The category of the merchant's latest purchase. An order of several kinds of things says nothing about the next one. */
   usualCategory(platformId: string): string | null {
     let id = this.usual.get(platformId);
     if (id === undefined) {
       id =
         this.sql.one<{ id: string }>(
           `SELECT c.category_id AS id FROM expense x JOIN expense_category c ON c.expense_id = x.id
-           WHERE x.platform_id = ? AND x.status <> 'CANCELLED' ORDER BY x.updated_at DESC LIMIT 1`,
+           WHERE x.platform_id = ? AND x.status <> 'CANCELLED'
+             AND (SELECT count(*) FROM expense_category o WHERE o.expense_id = x.id) = 1
+           ORDER BY x.updated_at DESC, x.date DESC, x.id LIMIT 1`,
           platformId,
         )?.id ?? null;
       this.usual.set(platformId, id);
