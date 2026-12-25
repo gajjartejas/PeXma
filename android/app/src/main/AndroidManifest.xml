@@ -4,8 +4,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
         android:name=".ExpensesApp"
-        android:allowBackup="false"
+        android:allowBackup="true"
+        android:backupAgent=".data.export.LedgerBackupAgent"
         android:enableOnBackInvokedCallback="true"
+        android:fullBackupOnly="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"

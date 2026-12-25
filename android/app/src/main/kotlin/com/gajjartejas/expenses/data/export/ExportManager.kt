@@ -82,24 +82,28 @@ class ExportManager(
     private val _notice = MutableStateFlow<String?>(null)
     val notice: StateFlow<String?> = _notice.asStateFlow()
 
-    init {
-        scope.launch(Dispatchers.IO) {
-            lock.withLock {
-                folder.deleteRecursively() // Whatever an export left that Android stopped.
-                when (outcome) {
-                    LedgerRestore.Outcome.NONE -> restore.discard()
-                    LedgerRestore.Outcome.RESTORED -> {
-                        val shown = ledger.snapshot.filterNotNull().first()
-                        restore.confirm()
-                        _notice.value = "Your ledger is back, with ${count(shown.events.count { it.isLive }, "transaction")} and ${count(shown.attachments.size, "document")}."
-                    }
-                    LedgerRestore.Outcome.FAILED -> {
-                        restore.discard()
-                        _notice.value = "The restored ledger could not be used on this phone, so your previous one is back. Nothing was lost."
-                    }
+    private val tidied = scope.launch(Dispatchers.IO) {
+        lock.withLock {
+            folder.deleteRecursively() // Whatever an export left that Android stopped.
+            when (outcome) {
+                LedgerRestore.Outcome.NONE -> restore.discard()
+                LedgerRestore.Outcome.RESTORED -> {
+                    val shown = ledger.snapshot.filterNotNull().first()
+                    restore.confirm()
+                    _notice.value = "Your ledger is back, with ${count(shown.events.count { it.isLive }, "transaction")} and ${count(shown.attachments.size, "document")}."
+                }
+                LedgerRestore.Outcome.FAILED -> {
+                    restore.discard()
+                    _notice.value = "The restored ledger could not be used on this phone, so your previous one is back. Nothing was lost."
                 }
             }
         }
+    }
+
+    /** Lets a backup that Android brought prepare a restore, when nothing else is using the same folder. */
+    suspend fun putBack(read: (LedgerRestore) -> Unit) {
+        tidied.join()
+        lock.withLock { read(restore) }
     }
 
     fun noticed() { _notice.value = null }
@@ -136,7 +140,7 @@ class ExportManager(
     fun check(source: Uri) = work("Checking the export") { progress ->
         if (isConnected()) throw ExportError("Disconnect this phone from your server first.")
         val input = context.contentResolver.openInputStream(source) ?: throw ExportError("That file cannot be read.")
-        ExportState.ReadyToRestore(input.use { restore.read(it, { file -> LedgerDatabaseOpener.driver(context, file.path) }, files::makeThumbnail, progress) })
+        ExportState.ReadyToRestore(input.use { restore.read(it, { file -> LedgerDatabaseOpener.driver(context, file.path) }, files::makeThumbnail, progress = progress) })
     }
 
     private fun work(title: String, block: (Progress) -> ExportState) {

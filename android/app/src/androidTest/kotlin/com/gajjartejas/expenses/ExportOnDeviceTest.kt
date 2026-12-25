@@ -14,6 +14,7 @@ import com.gajjartejas.expenses.core.db.LedgerDatabaseOpener
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.time.DateRange
 import com.gajjartejas.expenses.data.ExampleLedger
+import com.gajjartejas.expenses.data.export.BackupReport
 import com.gajjartejas.expenses.data.export.ExportState
 import com.gajjartejas.expenses.data.export.LedgerRestore
 import com.gajjartejas.expenses.navigation.ExportRoute
@@ -129,6 +130,37 @@ class ExportOnDeviceTest : LedgerUiTest() {
         waitText("The file could not be read or written")
         rule.onNodeWithText("Choose an export").performScrollTo()
         folder.deleteRecursively()
+    }
+
+    @Test
+    fun theAutomaticBackupTellsHowItWentAndCanBeSwitchedOff() {
+        launch()
+        val backup = container.backup
+        fun shows(report: BackupReport?, text: String) {
+            backup.latest = report
+            go(ExportRoute)
+            waitText(text)
+            rule.runOnUiThread { nav.popBackStack() }
+        }
+        try {
+            val at = "2026-10-22T04:30:00.000Z"
+            shows(null, "About once a day, to your Google account")
+            shows(BackupReport(at, BackupReport.Result.SENT, 5_000_000, 3, 3), "with your ledger and 3 documents.")
+            shows(BackupReport(at, BackupReport.Result.SENT, 5_000_000, 3, 9), "with your ledger and 3 of 9 documents.")
+            shows(BackupReport(at, BackupReport.Result.SENT, 5_000, 0, 4), "with your ledger only. The documents do not fit")
+            shows(BackupReport(at, BackupReport.Result.NOT_ENCRYPTED), "Set a screen lock on this phone.")
+            shows(BackupReport(at, BackupReport.Result.TOO_LARGE), "Export your ledger instead.")
+            go(ExportRoute)
+            rule.onNodeWithText("Back up with Android").performScrollTo().performClick()
+            waitText("Off. The next backup removes your ledger")
+            assertFalse(backup.isOn)
+            rule.onNodeWithText("Back up with Android").performClick()
+            waitText("About once a day")
+            assertTrue(backup.isOn)
+        } finally {
+            backup.latest = null
+            backup.isOn = true
+        }
     }
 
     /** Larger ledgers and files placed in the test app are used as they are, and the times reported. */

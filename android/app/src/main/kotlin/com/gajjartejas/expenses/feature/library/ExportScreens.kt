@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AttachFile
+import androidx.compose.material.icons.outlined.Backup
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.SaveAlt
@@ -21,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,6 +49,7 @@ import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.SwitchRow
+import com.gajjartejas.expenses.data.export.BackupReport
 import com.gajjartejas.expenses.data.export.ExportState
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberRange
@@ -55,6 +58,7 @@ import com.gajjartejas.expenses.feature.common.today
 import com.gajjartejas.expenses.navigation.SyncRoute
 import java.time.LocalDate
 import java.time.Month
+import java.time.ZoneId
 
 internal enum class ExportPeriod(val label: String) {
     ALL("All time"), MONTH("This month"), LAST_MONTH("Last month"), YEAR("This financial year"), CUSTOM("Custom");
@@ -135,6 +139,9 @@ fun ExportScreen(nav: NavController) {
         if (period != null) InfoBanner("An export of a period is for reading. To be able to restore your ledger, export all time.", icon = Icons.Outlined.SettingsBackupRestore)
         InfoBanner("The file is not encrypted. Anyone who can open it can read it, so keep it somewhere private.", icon = Icons.Outlined.LockOpen)
 
+        SectionHeader("Automatic backup")
+        PhoneBackup(zone)
+
         SectionHeader("Restore")
         Text(
             "Brings back a ledger from an export of all time, made by this app or your web app. It replaces everything now in this app.",
@@ -161,6 +168,42 @@ fun ExportScreen(nav: NavController) {
             confirmText = "Replace and restart", onConfirm = exports::acceptRestore, onDismiss = exports::dismiss,
         )
     }
+}
+
+/** The backup that Android makes by itself, which can be switched off. */
+@Composable
+private fun PhoneBackup(zone: ZoneId) {
+    val backup = LocalAppContainer.current.backup
+    var on by remember { mutableStateOf(backup.isOn) }
+    val latest = remember { backup.latest }
+    RowGroup {
+        SwitchRow(
+            "Back up with Android", on, { on = it; backup.isOn = it }, icon = Icons.Outlined.Backup,
+            subtitle = if (on) "About once a day, to your Google account" else "Off. The next backup removes your ledger from your Google account.",
+        )
+    }
+    if (!on) return
+    val time = latest?.let { runCatching { LedgerDates.dateTime(Iso.parseInstant(it.at), zone) }.getOrNull() }
+    when (latest?.result) {
+        BackupReport.Result.SENT -> InfoBanner(
+            "Last backup $time, ${formatSize(latest.bytes)}, with " + when {
+                latest.of == 0 -> "your ledger."
+                latest.documents == 0 -> "your ledger only. The documents do not fit in the 25 MB that Android allows."
+                latest.documents == latest.of -> "your ledger and ${plural(latest.of, "document")}."
+                else -> "your ledger and ${latest.documents} of ${plural(latest.of, "document")}. The others do not fit in the 25 MB that Android allows."
+            },
+            icon = Icons.Outlined.CheckCircle,
+        )
+        BackupReport.Result.NOT_ENCRYPTED -> ErrorBanner("No backup was made on $time, because Android could not encrypt it. Set a screen lock on this phone.")
+        BackupReport.Result.TOO_LARGE -> ErrorBanner("The backup of $time was larger than the 25 MB that Android allows. Export your ledger instead.")
+        BackupReport.Result.FAILED -> ErrorBanner("The backup of $time did not work. Android tries again tomorrow.")
+        null -> Unit
+    }
+    Text(
+        "Android makes it while the phone charges, is idle and is on Wi-Fi, and encrypts it with your screen lock. The ledger comes back when you install " +
+            "this app on a phone with the same Google account. Backup has to be on in the settings of the phone.",
+        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Some file apps report a ZIP under another name. */

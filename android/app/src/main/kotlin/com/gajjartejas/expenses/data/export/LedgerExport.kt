@@ -50,7 +50,7 @@ class LedgerExport(
 
             prepare(copy, period?.let { it.startIso(contents.zone) to it.endExclusiveIso(contents.zone) })
             advance(0)
-            val ledgerFile = measure(copy) { }
+            val ledgerFile = measure(copy)
             val documents = here.map { (record, path) -> Triple(record, path, measure(file(record), ::advance)) }
             val manifest = ExportManifest(
                 format = ExportManifest.FORMAT, version = ExportManifest.VERSION, madeBy = "android", createdAt = Iso.instant(at),
@@ -123,11 +123,7 @@ class LedgerExport(
     private fun prepare(copy: File, period: Pair<String, String>?) {
         val small = File(folder, "small.db")
         open.open(copy).use { db ->
-            db.column("PRAGMA journal_mode = DELETE") // Folds the latest changes in.
-            // Nobody needs this copy if it fails halfway, so it goes without the safety net.
-            db.column("PRAGMA journal_mode = OFF")
-            db.column("PRAGMA synchronous = OFF")
-            db.column("PRAGMA foreign_keys = OFF")
+            foldIn(db)
             if (period != null) {
                 db.execute("CREATE TEMP TABLE period(start TEXT, finish TEXT)")
                 db.execute("INSERT INTO period VALUES (?, ?)", period.first, period.second)
@@ -145,16 +141,6 @@ class LedgerExport(
         check(!File(copy.path + "-wal").exists()) { "The copy is not one file" }
     }
 
-    private class Measured(val size: Long, val crc32: Long, val sha256: String)
-
-    private fun measure(file: File, advance: (Int) -> Unit): Measured {
-        val crc = CRC32()
-        val digest = MessageDigest.getInstance("SHA-256")
-        var size = 0L
-        file.inputStream().use { input -> input.pump { bytes, n -> crc.update(bytes, 0, n); digest.update(bytes, 0, n); size += n; advance(n) } }
-        return Measured(size, crc.value, digest.digest().hex())
-    }
-
     private companion object {
         const val ATTEMPTS = 5
         const val WAIT = 100
@@ -164,6 +150,24 @@ class LedgerExport(
 }
 
 internal const val BUFFER = 256 * 1024
+
+/** Makes a copy of the ledger one plain file. Nobody needs the copy if that fails halfway, so it goes without a safety net. */
+internal fun foldIn(copy: PlainDatabase) {
+    copy.column("PRAGMA journal_mode = DELETE") // Folds the latest changes in.
+    copy.column("PRAGMA journal_mode = OFF")
+    copy.column("PRAGMA synchronous = OFF")
+    copy.column("PRAGMA foreign_keys = OFF")
+}
+
+internal class Measured(val size: Long, val crc32: Long, val sha256: String)
+
+internal fun measure(file: File, advance: (Int) -> Unit = {}): Measured {
+    val crc = CRC32()
+    val digest = MessageDigest.getInstance("SHA-256")
+    var size = 0L
+    file.inputStream().use { input -> input.pump { bytes, n -> crc.update(bytes, 0, n); digest.update(bytes, 0, n); size += n; advance(n) } }
+    return Measured(size, crc.value, digest.digest().hex())
+}
 
 internal fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
 

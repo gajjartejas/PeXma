@@ -35,9 +35,12 @@ class LedgerRestore(
 
     /**
      * Unpacks an export. Throws an [ExportError] for anything that is not a complete export of everything. [open] opens a ledger
-     * database and brings it up to this app's version, [thumbnail] makes a small copy of a picture.
+     * database and brings it up to this app's version, [thumbnail] makes a small copy of a picture. Documents that did not come
+     * in the ZIP are taken from [loose], if it holds them in the folders that the database names.
      */
-    fun read(input: InputStream, open: (File) -> SqlDriver, thumbnail: (source: File, target: File) -> Boolean, progress: Progress): RestorePreview {
+    fun read(
+        input: InputStream, open: (File) -> SqlDriver, thumbnail: (source: File, target: File) -> Boolean, loose: File? = null, progress: Progress,
+    ): RestorePreview {
         discard()
         check(File(new, ATTACHMENTS).mkdirs() && File(new, THUMBNAILS).mkdirs())
         try {
@@ -49,7 +52,7 @@ class LedgerRestore(
                 throw ExportError("This ZIP file is not complete.", broken)
             }
             progress.at(0, 0) // Checking a large database takes a while, and nobody knows how long.
-            return check(manifest, open, thumbnail)
+            return check(manifest, open, thumbnail, loose)
         } catch (failure: Throwable) {
             new.deleteRecursively()
             throw failure
@@ -102,7 +105,7 @@ class LedgerRestore(
         return manifest
     }
 
-    private fun check(manifest: ExportManifest, open: (File) -> SqlDriver, thumbnail: (File, File) -> Boolean): RestorePreview {
+    private fun check(manifest: ExportManifest, open: (File) -> SqlDriver, thumbnail: (File, File) -> Boolean, loose: File?): RestorePreview {
         val file = File(new, ExportManifest.DATABASE)
         val arrived = manifest.documents.mapTo(HashSet()) { it.id }
         val driver = try { open(file) } catch (failure: Exception) { throw ExportError("The database in this export cannot be opened.", failure) }
@@ -115,9 +118,9 @@ class LedgerRestore(
             try {
                 if (rows("PRAGMA quick_check") != listOf(listOf("ok"))) throw ExportError("The database in this export is damaged.")
                 if (rows("PRAGMA foreign_key_check").isNotEmpty()) throw ExportError("The database in this export is damaged: some records refer to others that are missing.")
-                val records = rows("SELECT id, local_path, thumbnail_path, file_name FROM attachment", 4)
+                val records = rows("SELECT id, local_path, thumbnail_path, file_name, size_bytes FROM attachment", 5)
                 driver.execute(null, "UPDATE sync_state SET value = '1' WHERE key = 'applying'", 0) // These are not changes to the records.
-                for ((id, path, small, name) in records) {
+                for ((id, path, small, name, size) in records) {
                     if (id == null || !ID.matches(id)) throw ExportError("The database in this export is damaged: a document has no valid ID.")
                     if (id !in arrived && manifest.documentsIncluded && id !in manifest.missingFiles) throw ExportError("This export is not complete: the document ${name ?: id} is missing.")
                     // Files keep the name this app gave them. Any other place, such as one outside the app's folder, is replaced.
@@ -125,6 +128,7 @@ class LedgerRestore(
                         ?: "$ATTACHMENTS/$id.${name.orEmpty().substringAfterLast('.', "").takeIf(EXTENSION::matches) ?: "bin"}"
                     val target = File(new, place)
                     if (id in arrived) move(File(new, "$ATTACHMENTS/$id"), target)
+                    else if (loose != null && size != null) File(loose, place).takeIf { it.isFile && it.length() == size.toLong() }?.let { move(it, target) }
                     val thumb = small?.let { "$THUMBNAILS/$id.jpg" }
                     if (thumb != null && target.exists()) thumbnail(target, File(new, thumb))
                     if (place != path || thumb != small) {

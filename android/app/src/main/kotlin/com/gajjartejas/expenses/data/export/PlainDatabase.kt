@@ -14,8 +14,12 @@ interface PlainDatabase : Closeable {
     fun interface Opener { fun open(file: File): PlainDatabase }
 }
 
-class AndroidPlainDatabase(file: File) : PlainDatabase {
-    private val db = SQLiteDatabase.openDatabase(file.path, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS)
+/** With [keepJournal] the file can be one that the app has open too: its way of saving changes stays as it is. */
+class AndroidPlainDatabase(file: File, keepJournal: Boolean = false) : PlainDatabase {
+    private val db = SQLiteDatabase.openDatabase(
+        file.path, null,
+        SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS or (if (keepJournal) SQLiteDatabase.ENABLE_WRITE_AHEAD_LOGGING else 0),
+    )
 
     override fun execute(sql: String, vararg values: String) = db.execSQL(sql, values)
 
