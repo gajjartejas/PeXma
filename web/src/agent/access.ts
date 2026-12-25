@@ -83,16 +83,17 @@ export class AgentAccess {
     `);
   }
 
-  /** Returns null when too many programs have registered. Those that nobody allowed are forgotten after a day. */
-  register(name: string, redirects: readonly string[]): Client | null {
+  /** Anyone can register, so programs that nobody allowed are forgotten after a day, or when there are too many. */
+  register(name: string, redirects: readonly string[]): Client {
     return this.sql.write(() => {
-      this.sql.run(
-        'DELETE FROM oauth_client WHERE created_at < ? AND id NOT IN (SELECT client_id FROM agent)',
-        new Date(Date.now() - DAY).toISOString(),
-      );
-      if ((this.sql.one<{ n: number }>('SELECT count(*) AS n FROM oauth_client')?.n ?? 0) >= MOST_CLIENTS) return null;
       const client = { id: newId(), name: name.trim().slice(0, 80) || 'AI agent', redirects };
       this.sql.insert('oauth_client', { ...client, redirects: JSON.stringify(redirects), created_at: now() });
+      this.sql.run(
+        `DELETE FROM oauth_client WHERE id NOT IN (SELECT client_id FROM agent)
+           AND (created_at < ? OR id NOT IN (SELECT id FROM oauth_client ORDER BY rowid DESC LIMIT ?))`,
+        new Date(Date.now() - DAY).toISOString(),
+        MOST_CLIENTS,
+      );
       return client;
     });
   }

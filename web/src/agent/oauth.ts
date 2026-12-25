@@ -60,7 +60,6 @@ export function oauthRoutes(context: Context): Router {
     if (!body.success)
       return refuse(res, 'invalid_redirect_uri', 'Send redirect_uris: https addresses, or http ones on this computer');
     const client = agents.register(body.data.client_name ?? '', body.data.redirect_uris);
-    if (!client) return refuse(res, 'temporarily_unavailable', 'Too many programs registered. Try again tomorrow.', 503);
     res.status(201).json({
       client_id: client.id,
       client_id_issued_at: Math.floor(Date.now() / 1000),

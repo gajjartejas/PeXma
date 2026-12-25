@@ -56,6 +56,15 @@ describe('letting an AI agent in', () => {
       expect([bad, (await register(server.origin, [bad])).status]).toEqual([bad, 400]);
   });
 
+  it('forgets programs that nobody allowed, but never one that was', async () => {
+    const { agents } = server.context.auth;
+    const { id } = await connect(server, owner);
+    for (let count = 0; count < 250; count++) agents.register(`Program ${count}`, [REDIRECT]);
+    expect(agents.client(id)?.name).toBe('Claude Code');
+    const { sql } = server.context.auth as unknown as { sql: { one(text: string): { n: number } } };
+    expect(sql.one('SELECT count(*) AS n FROM oauth_client').n).toBeLessThanOrEqual(201);
+  });
+
   it('asks the owner, who must be signed in', async () => {
     const { client_id } = (await register(server.origin)).body;
     const ask = `/oauth/authorize?response_type=code&client_id=${client_id}&redirect_uri=${encodeURIComponent(REDIRECT)}&code_challenge=${'a'.repeat(43)}&code_challenge_method=S256&state=s`;

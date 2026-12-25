@@ -103,6 +103,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
       async (args: unknown) => {
         try {
           const result = await run(args as z.output<Input>);
+          if (kind !== 'read') importer.forgetNames(); // It may have added a merchant or changed a category.
           return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result) }] };
         } catch (error) {
           if (!(error instanceof LedgerError)) throw error;
@@ -389,7 +390,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     'Lines that wait for a decision or for another file, oldest first.',
     z.object({ file_id: z.string().optional(), ...page }),
     ({ file_id, limit, offset }) => ({
-      total: context.imports.openCount(),
+      total: file_id === undefined ? context.imports.openCount() : context.imports.sums(file_id).open,
       lines: context.imports.openRows(file_id ?? null, limit, offset).map((row) => ({
         file_id: row.file_id,
         file: context.imports.file(row.file_id)?.name,
