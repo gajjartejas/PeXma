@@ -73,6 +73,7 @@ import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.ledger.DraftAttachment
 import com.gajjartejas.expenses.navigation.AccountDetailsRoute
 import com.gajjartejas.expenses.navigation.CatalogItemRoute
 import com.gajjartejas.expenses.navigation.EditMerchantRoute
@@ -125,15 +126,18 @@ private fun sections(snapshot: LedgerSnapshot, owner: AttachmentOwner): List<Att
     ).filter { it.entries.isNotEmpty() }
 }
 
+/** Copies a picked file into app storage. It belongs to no record yet. */
+internal suspend fun AppContainer.importFile(uri: Uri): Result<DraftAttachment> = try {
+    Result.success(files.import(uri))
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Result.failure(IllegalStateException("That file could not be read"))
+}
+
 /** Copies the picked file into app storage, then links it. The copy is deleted if the write fails. */
 private suspend fun AppContainer.addAttachment(owner: AttachmentOwner, uri: Uri): Result<Unit> {
-    val draft = try {
-        files.import(uri)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        return Result.failure(IllegalStateException("That file could not be read"))
-    }
+    val draft = importFile(uri).getOrElse { return Result.failure(it) }
     val result = ledger.records { attach(owner, draft) }
     if (result.isFailure) files.discard(listOf(draft))
     return result
@@ -191,11 +195,11 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
                         },
                     )
                     DropdownMenuItem(
-                        text = { Text("File (PDF, etc.)") },
+                        text = { Text("Any file") },
                         leadingIcon = { Icon(Icons.Outlined.UploadFile, contentDescription = null) },
                         onClick = {
                             menuOpen = false
-                            filePicker.launch(arrayOf("application/pdf", "image/*", "text/*", "application/*"))
+                            filePicker.launch(arrayOf("*/*"))
                         },
                     )
                 }
@@ -206,7 +210,7 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
             item(key = "empty") {
                 EmptyState(
                     Icons.Outlined.AttachFile, "No attachments yet",
-                    "Add a receipt photo or a PDF invoice for this ${ownerKindLabel(owner.kind)}. Files are copied into app storage on this device.",
+                    "Add a photo, a PDF or any other file to this ${ownerKindLabel(owner.kind)}. Files are copied into app storage on this device.",
                 )
             }
         }

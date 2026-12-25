@@ -18,8 +18,13 @@ export class TestServer {
     readonly origin: string,
   ) {}
 
-  static async start(options: { readonly password?: boolean } = {}): Promise<TestServer> {
-    const env = { NODE_ENV: 'test', DATA_DIR: mkdtempSync(join(tmpdir(), 'web-')), MIGRATIONS_DIR: MIGRATIONS };
+  static async start(options: { readonly password?: boolean; readonly heifDec?: string } = {}): Promise<TestServer> {
+    const env = {
+      NODE_ENV: 'test',
+      DATA_DIR: mkdtempSync(join(tmpdir(), 'web-')),
+      MIGRATIONS_DIR: MIGRATIONS,
+      HEIF_DEC: options.heifDec ?? 'not-installed',
+    };
     const context = new Context(loadConfig(env));
     if (options.password !== false) await context.auth.setPassword(PASSWORD);
     const server = createApp(context).listen(0);

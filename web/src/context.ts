@@ -9,6 +9,7 @@ import { Engine } from './reporting/engine.js';
 import { SnapshotCache } from './reporting/snapshot.js';
 import { FileStore } from './sync/files.js';
 import { now } from './time.js';
+import { PhotoConverter } from './web/photos.js';
 
 /** Everything a request needs, created once at startup. */
 export class Context {
@@ -17,6 +18,7 @@ export class Context {
   readonly writer: LedgerWriter;
   readonly auth: AuthStore;
   readonly files: FileStore;
+  readonly photos: PhotoConverter;
   private readonly cache: SnapshotCache;
 
   constructor(readonly config: Config) {
@@ -31,6 +33,7 @@ export class Context {
     this.writer = new LedgerWriter(this.sql);
     this.auth = new AuthStore(this.paths.server);
     this.files = new FileStore(this.paths.files);
+    this.photos = new PhotoConverter(config.heifDec, this.paths.temp);
     this.cache = new SnapshotCache(this.sql);
   }
 

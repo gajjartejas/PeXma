@@ -211,4 +211,4 @@ ${ui.actions(ui.submit(recurring ? 'Record payment' : 'Save expense'))}`,
 }
 
 export const filesField = (label = 'Photos or files', required = false): Html =>
-  html`<label class="f file"><span>${label}</span><input type="file" name="files" multiple accept="image/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"${required && html` required`}><small>Up to 10 files. Phones offer the camera here.</small></label>`;
+  html`<label class="f file"><span>${label}</span><input type="file" name="files" multiple${required && html` required`}><small>Up to 10 files of any type. Phones offer the camera here.</small></label>`;

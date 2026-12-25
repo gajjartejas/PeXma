@@ -12,6 +12,8 @@ const schema = z.object({
   DEFAULT_TIME_ZONE: z.string().refine(isZone, 'Unknown time zone').default('Asia/Kolkata'),
   MAX_UPLOAD_MB: z.coerce.number().positive().max(2000).default(100),
   BACKUPS_KEPT: z.coerce.number().int().min(1).max(365).default(14),
+  /** The program from libheif that turns HEIC photos into JPEG. */
+  HEIF_DEC: z.string().min(1).default('heif-dec'),
 });
 
 export interface Config {
@@ -25,6 +27,7 @@ export interface Config {
   readonly zone: string;
   readonly maxUploadBytes: number;
   readonly backupsKept: number;
+  readonly heifDec: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -42,6 +45,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     zone: value.DEFAULT_TIME_ZONE,
     maxUploadBytes: value.MAX_UPLOAD_MB * 1024 * 1024,
     backupsKept: value.BACKUPS_KEPT,
+    heifDec: value.HEIF_DEC,
   };
 }
 

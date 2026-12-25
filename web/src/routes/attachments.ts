@@ -75,6 +75,7 @@ export function attachmentRoutes(web: Web, router: Router): void {
     const first = owners[0];
     const url = `/attachments/${file.id}/file`;
     const here = context.files.has(file.id);
+    const converted = context.photos.converts(file.mime_type);
     return page(view, {
       title: file.file_name,
       context: `${M.ATTACHMENT_TYPE[file.type]} · ${formatSize(file.size_bytes)}`,
@@ -87,7 +88,7 @@ export function attachmentRoutes(web: Web, router: Router): void {
                 ? `This file stays on the phone, because it is larger than the ${formatSize(context.config.maxUploadBytes)} this server accepts.`
                 : 'This file is still on the phone. It arrives with the phone’s next sync.',
             )
-          : !VIEWABLE.has(file.mime_type)
+          : !VIEWABLE.has(file.mime_type) && !converted
             ? ui.empty(
                 'file',
                 'No preview for this type',
@@ -101,10 +102,10 @@ export function attachmentRoutes(web: Web, router: Router): void {
                   'It opens in your browser’s own viewer.',
                   html`<a class="button" href="${url}" target="_blank" rel="noopener">Open PDF</a>`,
                 )
-              : html`<img class="preview" src="${url}" alt="${file.file_name}">`
+              : html`<img class="preview" src="${converted ? `/attachments/${file.id}/preview` : url}" alt="${file.file_name}">`
       }
 ${ui.section('Details')}${ui.details(
-  ['Type', file.mime_type],
+  ['Type', `${file.mime_type}${here && converted ? ' · shown as a JPEG copy' : ''}`],
   ['Added', dayOf(engine, file.created_at)],
   ...owners.map(
     ({ kind, id }) =>
@@ -135,6 +136,14 @@ ${owners
       'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.file_name)}`,
     });
     res.sendFile(context.files.path(file.id), { cacheControl: false });
+  });
+
+  /** A copy that every browser can show. The original stays as it is. */
+  router.get('/attachments/:id/preview', async (req, res) => {
+    const file = record(context.engine().data.attachment, req, 'That file');
+    if (!context.files.has(file.id) || !context.photos.converts(file.mime_type)) return notFound('That preview');
+    const jpeg = (await context.photos.jpeg(context.files.path(file.id))) ?? notFound('That preview');
+    res.set('Cache-Control', 'private, max-age=86400, immutable').type('image/jpeg').send(jpeg);
   });
 
   web.form(router, '/attach/:kind/:id', {

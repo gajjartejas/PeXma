@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,6 +77,8 @@ import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.library.formatSize
+import com.gajjartejas.expenses.feature.library.importFile
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
 import com.gajjartejas.expenses.navigation.ChooseItemRoute
 import com.gajjartejas.expenses.navigation.ConfirmExpenseRoute
@@ -86,7 +87,6 @@ import com.gajjartejas.expenses.navigation.EditDraftItemRoute
 import com.gajjartejas.expenses.navigation.ExpenseDetailsRoute
 import com.gajjartejas.expenses.navigation.ExpenseItemsRoute
 import java.time.LocalDate
-import kotlinx.coroutines.launch
 
 /** 10 · Add expense: amount, currency, date, merchant, funding account and optional description. */
 @Composable
@@ -455,12 +455,10 @@ fun EditDraftItemScreen(nav: NavController, vm: AddExpenseViewModel, index: Int,
 @Composable
 fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
     val engine = rememberEngine()
-    val container = LocalAppContainer.current
-    val scope = rememberCoroutineScope()
     val s by vm.state.collectAsStateWithLifecycle()
     val submitter = rememberSubmitter()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch { runCatching { container.files.import(uri) }.onSuccess(vm::addReceipt).onFailure { submitter.message("That file could not be added") } }
+        if (uri != null) submitter.run({ importFile(uri) }, vm::addReceipt) // Saving waits until a large file is copied.
     }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
@@ -548,7 +546,7 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
                     s.receipts.forEachIndexed { i, r ->
                         if (i > 0) GroupDivider()
                         LedgerRow(
-                            title = r.fileName, subtitle = "${com.gajjartejas.expenses.core.model.AttachmentType.valueOf(r.type).label} · ${r.sizeBytes / 1024} KB",
+                            title = r.fileName, subtitle = "${com.gajjartejas.expenses.core.model.AttachmentType.valueOf(r.type).label} · ${formatSize(r.sizeBytes)}",
                             icon = Icons.Outlined.AttachFile,
                             trailing = { IconButton(onClick = { vm.removeReceipt(r.id) }) { Icon(Icons.Outlined.Close, "Remove ${r.fileName}") } },
                         )
@@ -557,7 +555,7 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
             }
         }
         item {
-            SecondaryButton("Add receipt", onClick = { picker.launch(arrayOf("image/*", "application/pdf")) }, icon = Icons.Outlined.AttachFile)
+            SecondaryButton("Add receipt", enabled = !submitter.busy, onClick = { picker.launch(arrayOf("*/*")) }, icon = Icons.Outlined.AttachFile)
         }
     }
 }

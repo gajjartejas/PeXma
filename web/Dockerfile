@@ -13,7 +13,8 @@ RUN npm run build && npm prune --omit=dev --ignore-scripts \
 
 FROM node:24-alpine
 RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /opt/yarn* \
-    && mkdir /data && chown node:node /data
+    && mkdir /data && chown node:node /data \
+    && apk add --no-cache libheif-tools # Makes the JPEG copies of HEIC photos.
 WORKDIR /app
 ENV NODE_ENV=production DATA_DIR=/data MIGRATIONS_DIR=/app/database PORT=3000 \
     NODE_OPTIONS="--max-old-space-size=288 --max-semi-space-size=2"

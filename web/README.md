@@ -84,7 +84,7 @@ Set these in `.env`. Only `DOMAIN` is required.
 | --- | --- | --- |
 | `DOMAIN` | The address people open, without `https://` | none |
 | `DEFAULT_TIME_ZONE` | Time zone of a new ledger. You can change it later in the app. | `Asia/Kolkata` |
-| `MAX_UPLOAD_MB` | The largest file it accepts. Larger ones stay on the phone. | `100` |
+| `MAX_UPLOAD_MB` | The largest single file it accepts, of any type. Larger ones stay on the phone. | `100` |
 | `BACKUPS_KEPT` | Nightly copies of the ledger to keep, without its files. A copy is about 4 MB for every 1,000 purchases. | `14` |
 | `HTTP_PORT`, `HTTPS_PORT` | Ports on the server | `80`, `443` |
 
@@ -95,7 +95,7 @@ Set these in `.env`. Only `DOMAIN` is required.
 - The password is stored only as a scrypt hash, and 10 wrong tries block an address for 15 minutes.
 - Phones hold a token that you can revoke, encrypted by the Android Keystore. Release builds of the app connect over HTTPS only.
 - Pages allow no outside scripts and cannot be framed. Changes need a token from the app’s own pages.
-- Uploaded files never run as web pages. Types that are not photos or PDFs are only downloaded.
+- Uploaded files never run as web pages. Types that are not photos or PDFs are only downloaded. HEIC photos from phones are shown as a JPEG copy.
 - The app runs without root rights on a read-only filesystem, and only Caddy is reachable from outside.
 
 ## Work on the code

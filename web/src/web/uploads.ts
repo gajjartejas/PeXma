@@ -5,7 +5,18 @@ import { sha256 } from '../sync/files.js';
 import type { Upload } from './http.js';
 
 /** Files a browser may show inside the page. Anything else is only downloaded, so a file can never run as a page here. */
-export const VIEWABLE: ReadonlySet<string> = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'application/pdf']);
+export const VIEWABLE: ReadonlySet<string> = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/gif',
+  'image/avif',
+  'image/bmp',
+  'image/x-ms-bmp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'application/pdf',
+]);
 
 /** Lists show a picture beside its name only when it is light. A few phone photos at full size would be heavier than the page. */
 const LIGHT = 300_000;
@@ -31,6 +42,16 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   'application/pdf': 'pdf',
 };
 
+/** Newer photo types that some browsers send without saying what they are. */
+const PHOTOS: Readonly<Record<string, string>> = { heic: 'image/heic', heif: 'image/heif', avif: 'image/avif' };
+
+function mimeOf(upload: Upload): string {
+  const mime = /^[\w.+-]+\/[\w.+-]+$/.test(upload.mimetype) ? upload.mimetype.toLowerCase() : 'application/octet-stream';
+  return mime === 'application/octet-stream' ? (PHOTOS[extensionOf(upload)] ?? mime) : mime;
+}
+
+const extensionOf = (upload: Upload): string => /\.([A-Za-z0-9]{1,8})$/.exec(upload.originalname)?.[1]?.toLowerCase() ?? '';
+
 function typeOf(mime: string): AttachmentType {
   if (mime.startsWith('image/')) return 'IMAGE';
   if (mime === 'application/pdf') return 'PDF';
@@ -53,8 +74,8 @@ export async function withFiles<T>(
     for (const upload of uploads) {
       if (upload.size === 0) continue;
       const id = newId();
-      const mime = /^[\w.+-]+\/[\w.+-]+$/.test(upload.mimetype) ? upload.mimetype.toLowerCase() : 'application/octet-stream';
-      const extension = EXTENSIONS[mime] ?? (/\.([A-Za-z0-9]{1,8})$/.exec(upload.originalname)?.[1]?.toLowerCase() || 'bin');
+      const mime = mimeOf(upload);
+      const extension = EXTENSIONS[mime] ?? (extensionOf(upload) || 'bin');
       const checksum = await sha256(upload.path);
       await context.files.keep(id, upload.path);
       files.push({

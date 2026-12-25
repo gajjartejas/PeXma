@@ -1,7 +1,15 @@
 package com.gajjartejas.expenses
 
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.hasContentDescription
+import androidx.test.platform.app.InstrumentationRegistry
 import com.gajjartejas.expenses.core.model.TransactionType
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
+import com.gajjartejas.expenses.navigation.AttachmentsRoute
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -55,6 +63,56 @@ class AddExpenseFlowTest : LedgerUiTest() {
         assertEquals(249_900L, purchase.amountMinor)
         assertEquals(1, expense.lines.size)
         assertEquals(owed + 249_900L, after.balanceOf(card.id))
+    }
+
+    /** The phone's file picker offers every file, so a warranty video or an e-mail can go with the purchase. */
+    @Test
+    fun anyKindOfFileCanBeAReceipt() {
+        launch()
+        val title = "Camera ${System.nanoTime()}"
+        val video = File(rule.activity.cacheDir, "warranty.mp4").apply { writeBytes(ByteArray(3_000_000) { it.toByte() }) }
+        val picker = FilePicker(video)
+        val instrumentation = InstrumentationRegistry.getInstrumentation().apply { addMonitor(picker) }
+        try {
+            go(AddExpenseGraph())
+            waitText("Step 1 of 3")
+            fill("Amount paid", "500")
+            fill("Title", title)
+            click("Account", substring = true)
+            click("ICICI Amazon Pay", substring = true)
+            click("Continue to items")
+            click("Continue to review")
+            waitText("Confirm expense")
+            click("Add receipt")
+            waitText("warranty.mp4")
+            assertShown("Other · 2.9 MB")
+            click("Save expense")
+            waitText("Net cost")
+
+            val expense = container.engine.value!!.snapshot.expenses.single { it.title == title }
+            go(AttachmentsRoute("EXPENSE", expense.id))
+            waitText("1 file")
+            tap(hasContentDescription("Add attachment"))
+            click("Any file")
+            waitText("2 files")
+            assertEquals(listOf(listOf("*/*"), listOf("*/*")), picker.offered)
+            val saved = container.engine.value!!.snapshot.attachments.filter { it.fileName == "warranty.mp4" }
+            assertTrue(saved.isNotEmpty() && saved.all { container.files.file(it.localPath).readBytes().contentEquals(video.readBytes()) })
+        } finally {
+            instrumentation.removeMonitor(picker)
+            video.delete()
+        }
+    }
+
+    /** Answers in place of the phone's file picker, and notes which types it was asked to offer. */
+    private class FilePicker(private val file: File) : Instrumentation.ActivityMonitor() {
+        val offered = mutableListOf<List<String>>()
+
+        override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+            if (intent.action != Intent.ACTION_OPEN_DOCUMENT) return null
+            offered += intent.getStringArrayExtra(Intent.EXTRA_MIME_TYPES).orEmpty().toList()
+            return Instrumentation.ActivityResult(Activity.RESULT_OK, Intent().setData(Uri.fromFile(file)))
+        }
     }
 
     @Test
