@@ -40,7 +40,6 @@ import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.FitText
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
-import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
@@ -98,11 +97,6 @@ internal fun LedgerSnapshot.searchPurchases(query: String, limit: Int = 40): Lis
     val text = TextSearch(this, query)
     return events.asSequence().filter { it.type == TransactionType.PURCHASE && it.isLive && (text.isBlank || text.matches(it)) }.take(limit).toList()
 }
-
-/** Accounts that can receive a new entry; [currency] narrows to one currency, [keep] keeps a current choice. */
-internal fun LedgerSnapshot.usableSourceOptions(currency: String? = null, keep: String? = null): List<Option<String>> =
-    sources.filter { (it.isUsable && (currency == null || it.currency == currency)) || it.id == keep }
-        .map { Option(it.id, "${it.displayName} · ${it.currency}") }
 
 /** Movement text as Activity shows it: money in carries “+”. */
 internal fun movementText(event: LedgerEvent): String = when (event.direction) {

@@ -57,14 +57,12 @@ import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ConfirmDialog
 import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.FormScaffold
-import com.gajjartejas.expenses.core.ui.components.GroupDivider
 import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
 import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
-import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.StatusPill
@@ -72,6 +70,7 @@ import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.common.returnAddedRecord
 import com.gajjartejas.expenses.feature.purchase.SavedAttachment
 import com.gajjartejas.expenses.ledger.DraftAttachment
 import com.gajjartejas.expenses.ledger.PlatformDraft
@@ -198,7 +197,7 @@ private fun websiteError(website: String): String? {
 
 /** 51 · Edit merchant: name, website, description and an optional logo, plus archive or restore. */
 @Composable
-fun EditMerchantScreen(nav: NavController, platformId: String?) {
+fun EditMerchantScreen(nav: NavController, platformId: String?, suggestedName: String? = null) {
     val container = LocalAppContainer.current
     val engine = rememberEngine()
     val submitter = rememberSubmitter()
@@ -263,7 +262,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
         return
     }
     val id = platformId ?: newId
-    var name by rememberSaveable(id) { mutableStateOf(existing?.name.orEmpty()) }
+    var name by rememberSaveable(id) { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
     var website by rememberSaveable(id) { mutableStateOf(existing?.website.orEmpty()) }
     var description by rememberSaveable(id) { mutableStateOf(existing?.description.orEmpty()) }
     var attempted by rememberSaveable { mutableStateOf(false) }
@@ -299,7 +298,7 @@ fun EditMerchantScreen(nav: NavController, platformId: String?) {
             result
         }) {
             saved = true
-            nav.popBackStack()
+            if (existing != null || !nav.returnAddedRecord(id)) nav.popBackStack()
         }
     }
 

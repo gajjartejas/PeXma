@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
@@ -40,22 +41,15 @@ import com.gajjartejas.expenses.core.ui.components.PairedFields
 import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
-import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import kotlinx.coroutines.launch
-
-/** Category options with their full path, e.g. “Shopping › Electronics”. */
-fun categoryOptions(snapshot: LedgerSnapshot, includeNone: String? = null): List<Option<String?>> {
-    val options = snapshot.categories.filter { !it.isArchived }
-        .map { Option<String?>(it.id, snapshot.categoryPath(it.id)) }
-        .sortedBy { it.label }
-    return if (includeNone != null) listOf(Option<String?>(null, includeNone)) + options else options
-}
 
 private val units = listOf(Option<String?>(null, "Unit")) + MeasurementUnit.entries.map { Option<String?>(it.name, it.label) }
 
 /** Name, brand, type, catalog category, classification, measurements and photos of an item. */
 @Composable
-fun ItemFields(line: DraftLine, onChange: (DraftLine) -> Unit, snapshot: LedgerSnapshot, nameError: String? = null) {
+fun ItemFields(nav: NavController, line: DraftLine, onChange: (DraftLine) -> Unit, nameError: String? = null) {
     val container = LocalAppContainer.current
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -68,11 +62,8 @@ fun ItemFields(line: DraftLine, onChange: (DraftLine) -> Unit, snapshot: LedgerS
         LedgerTextField(line.company, { onChange(line.copy(company = it)) }, "Brand or company", capitalization = KeyboardCapitalization.Words)
         Text("Item type", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChoiceChips(ItemCategoryType.entries, setOf(ItemCategoryType.valueOf(line.itemType)), { it.label }, { onChange(line.copy(itemType = it.name)) })
-        PickerField(
-            label = "Catalog category",
-            options = categoryOptions(snapshot, includeNone = "None"),
-            selected = line.catalogCategoryId,
-            onSelect = { onChange(line.copy(catalogCategoryId = it)) },
+        ChooseField(
+            nav, "Catalog category", Choice.CATEGORY, line.catalogCategoryId, { onChange(line.copy(catalogCategoryId = it)) }, none = "None",
             supporting = "For browsing the catalog, e.g. Electronics. Spending categories are set on the purchase.",
         )
         SectionHeader("Classification")

@@ -34,11 +34,11 @@ import kotlinx.serialization.Serializable
 @Serializable object ArchivedExpensesRoute
 
 // Ledger and accounts (22–39)
-@Serializable data class AddSourceRoute(val type: String? = null)
+@Serializable data class AddSourceRoute(val type: String? = null, val name: String? = null, val currency: String? = null)
 @Serializable data class AccountDetailsRoute(val sourceId: String)
 @Serializable data class EditSourceRoute(val sourceId: String)
 @Serializable object PaymentMethodsRoute
-@Serializable data class EditMethodRoute(val methodId: String? = null)
+@Serializable data class EditMethodRoute(val methodId: String? = null, val name: String? = null)
 @Serializable data class RecordTransactionRoute(val sourceId: String? = null)
 @Serializable data class TransactionDetailsRoute(val transactionId: String)
 @Serializable data class RelatedTransactionsRoute(val transactionId: String)
@@ -63,9 +63,9 @@ import kotlinx.serialization.Serializable
 
 // Library and history (48–55)
 @Serializable object CategoriesRoute
-@Serializable data class EditCategoryRoute(val categoryId: String? = null, val parentId: String? = null)
+@Serializable data class EditCategoryRoute(val categoryId: String? = null, val parentId: String? = null, val name: String? = null)
 @Serializable object MerchantsRoute
-@Serializable data class EditMerchantRoute(val platformId: String? = null)
+@Serializable data class EditMerchantRoute(val platformId: String? = null, val name: String? = null)
 @Serializable data class AttachmentsRoute(val ownerKind: String, val ownerId: String)
 @Serializable data class ReceiptPreviewRoute(val attachmentId: String)
 @Serializable data class AuditHistoryRoute(val entityType: String? = null, val entityId: String? = null)
@@ -75,3 +75,17 @@ import kotlinx.serialization.Serializable
 @Serializable object SettingsRoute
 @Serializable object SyncRoute
 @Serializable object ExportRoute
+
+/** The choices of one field on a form. See feature/common/ChooseScreen.kt for what [kind] and [accounts] can be. */
+@Serializable data class ChooseRoute(
+    val kind: String,
+    val key: String,
+    val title: String,
+    val selected: List<String> = emptyList(),
+    val none: String? = null,
+    val multiple: Boolean = false,
+    val currency: String? = null,
+    val accounts: String = "ANY",
+    val exclude: String? = null,
+    val expenseOnly: Boolean = false,
+)

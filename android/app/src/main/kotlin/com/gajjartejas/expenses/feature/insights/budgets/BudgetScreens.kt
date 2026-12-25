@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.core.model.Budget
 import com.gajjartejas.expenses.core.model.BudgetPeriod
-import com.gajjartejas.expenses.core.model.CategoryType
 import com.gajjartejas.expenses.core.model.TransactionType
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.money.MoneyParser
@@ -75,6 +74,8 @@ import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.feature.common.budgetReferenceDate
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -437,12 +438,6 @@ fun EditBudgetScreen(nav: NavController, budgetId: String?) {
     var isActive by rememberSaveable { mutableStateOf(existing?.isActive ?: true) }
     var attempted by rememberSaveable { mutableStateOf(false) }
 
-    val categoryOptions = remember(snapshot) {
-        listOf(Option<String?>(null, "All spending")) + snapshot.categories
-            .filter { !it.isArchived && it.type == CategoryType.EXPENSE || it.id == existing?.categoryId }
-            .map { Option<String?>(it.id, snapshot.categoryPath(it.id)) }
-            .sortedBy { it.label.lowercase() }
-    }
     val parsed = MoneyParser.parse(amountText, currency, allowZero = true)
     val nameError = if (name.isBlank()) "Enter a name" else null
     val amountError = (parsed as? ParseResult.Error)?.message
@@ -486,8 +481,8 @@ fun EditBudgetScreen(nav: NavController, budgetId: String?) {
             )
             PickerField("Currency", currencyOptions(currency), currency, { currency = it }, modifier = Modifier.weight(1f))
         }
-        PickerField(
-            "Category", categoryOptions, categoryId, { categoryId = it },
+        ChooseField(
+            nav, "Category", Choice.CATEGORY, categoryId, { categoryId = it }, none = "All spending", expenseOnly = true,
             supporting = if (categoryId == null) "Counts every eligible posting once" else "Counts only the shares allocated to this category and its subcategories",
         )
         PickerField("Period", BudgetPeriod.entries.map { Option(it, it.label) }, period, { period = it })

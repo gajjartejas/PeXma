@@ -184,6 +184,6 @@ fun EditCatalogItemScreen(nav: NavController, itemId: String?) {
             }
         },
     ) {
-        ItemFields(line, { line = it }, snapshot, nameError = nameError.takeIf { showErrors })
+        ItemFields(nav, line, { line = it }, nameError = nameError.takeIf { showErrors })
     }
 }

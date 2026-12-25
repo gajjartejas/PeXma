@@ -21,12 +21,12 @@ fun NavGraphBuilder.registerLibraryScreens(nav: NavController) {
     composable<CategoriesRoute> { CategoriesScreen(nav) }
     composable<EditCategoryRoute> { entry ->
         val args = entry.toRoute<EditCategoryRoute>()
-        EditCategoryScreen(nav, args.categoryId, args.parentId)
+        EditCategoryScreen(nav, args.categoryId, args.parentId, args.name)
     }
     composable<MerchantsRoute> { MerchantsScreen(nav) }
     composable<EditMerchantRoute> { entry ->
         val args = entry.toRoute<EditMerchantRoute>()
-        EditMerchantScreen(nav, args.platformId)
+        EditMerchantScreen(nav, args.platformId, args.name)
     }
     composable<AttachmentsRoute> { entry ->
         val args = entry.toRoute<AttachmentsRoute>()

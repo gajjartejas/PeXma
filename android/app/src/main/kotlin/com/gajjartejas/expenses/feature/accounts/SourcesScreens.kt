@@ -69,6 +69,7 @@ import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.common.returnAddedAccount
 import com.gajjartejas.expenses.navigation.AccountDetailsRoute
 import com.gajjartejas.expenses.navigation.AddSourceRoute
 import com.gajjartejas.expenses.navigation.EditSourceRoute
@@ -233,14 +234,14 @@ private fun SourceRow(source: PaymentSource, snapshot: LedgerSnapshot, onClick: 
 
 /** 23 · Add payment source, or 24 · Add credit card when [type] is CREDIT_CARD. */
 @Composable
-fun AddSourceScreen(nav: NavController, type: String?) {
+fun AddSourceScreen(nav: NavController, type: String?, suggestedName: String? = null, currency: String? = null) {
     val settings = rememberSettings()
     val submitter = rememberSubmitter()
     val id = rememberStableId()
     val initialType = enumOrNull<PaymentSourceType>(type)
     val cardRoute = initialType == PaymentSourceType.CREDIT_CARD
     var fields by rememberSaveable {
-        mutableStateOf(SourceFields(type = initialType ?: PaymentSourceType.BANK_ACCOUNT, currency = settings.reportingCurrency))
+        mutableStateOf(SourceFields(name = suggestedName.orEmpty(), type = initialType ?: PaymentSourceType.BANK_ACCOUNT, currency = currency ?: settings.reportingCurrency))
     }
     var attempted by rememberSaveable { mutableStateOf(false) }
     val errors = if (attempted) fields.errors(fixedOpening = null) else null
@@ -249,7 +250,9 @@ fun AddSourceScreen(nav: NavController, type: String?) {
         attempted = true
         val draft = fields.toDraft(id, fixedOpening = null) ?: return
         submitter.run({ ledger.records { saveSource(draft) } }) { newId ->
-            nav.navigate(AccountDetailsRoute(newId)) { popUpTo<AddSourceRoute> { inclusive = true } }
+            if (!nav.returnAddedAccount(newId, draft.type, draft.currency, usable = draft.status != PaymentSourceStatus.CLOSED)) {
+                nav.navigate(AccountDetailsRoute(newId)) { popUpTo<AddSourceRoute> { inclusive = true } }
+            }
         }
     }
 

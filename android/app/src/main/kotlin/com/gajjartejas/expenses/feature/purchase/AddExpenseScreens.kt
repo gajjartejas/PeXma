@@ -2,7 +2,6 @@ package com.gajjartejas.expenses.feature.purchase
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +40,6 @@ import com.gajjartejas.expenses.core.model.ExpenseLine
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
 import com.gajjartejas.expenses.core.model.ExpensePredictability
 import com.gajjartejas.expenses.core.model.ItemCategoryType
-import com.gajjartejas.expenses.core.model.PaymentMethodType
 import com.gajjartejas.expenses.core.money.LineMath
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.money.MoneyParser
@@ -66,7 +64,6 @@ import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
 import com.gajjartejas.expenses.core.ui.components.LongGroup
-import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.PairedFields
 import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
@@ -76,6 +73,8 @@ import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
@@ -89,8 +88,6 @@ import com.gajjartejas.expenses.navigation.ExpenseItemsRoute
 import java.time.LocalDate
 import kotlinx.coroutines.launch
 
-private const val NEW_MERCHANT = "__new__"
-
 /** 10 · Add expense: amount, currency, date, merchant, funding account and optional description. */
 @Composable
 fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
@@ -102,7 +99,6 @@ fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
     val errors = vm.validateForm(snapshot)
     val source = s.sourceId?.let { snapshot.sourceById[it] }
     val sources = snapshot.sources.filter { it.isUsable }
-    val methods = snapshot.methods.filter { !it.isArchived }
 
     FormScaffold(
         title = "Add expense",
@@ -127,30 +123,13 @@ fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
             PickerField("Currency", currencyOptions(s.currency), s.currency, { c -> vm.update { it.copy(currency = c) } }, Modifier.weight(1f))
         }
         DateField("Date", s.localDate, { d -> vm.update { it.copy(date = Iso.date(d)) } })
-        val merchantOptions = listOf(Option<String?>(null, "No merchant")) +
-            snapshot.platforms.filter { !it.isArchived }.map { Option<String?>(it.id, it.name) } + Option<String?>(NEW_MERCHANT, "New merchant…")
-        val merchantSelected = when {
-            s.platformId != null -> s.platformId
-            s.newMerchantMode -> NEW_MERCHANT
-            else -> null
-        }
-        PickerField("Merchant", merchantOptions, merchantSelected, { id ->
-            vm.update {
-                if (id == NEW_MERCHANT) it.copy(platformId = null, newMerchantMode = true)
-                else it.copy(platformId = id, newPlatformName = "", newMerchantMode = false)
-            }
-        })
-        if (merchantSelected == NEW_MERCHANT) {
-            LedgerTextField(s.newPlatformName, { t -> vm.update { it.copy(newPlatformName = t) } }, "New merchant name", capitalization = KeyboardCapitalization.Words)
-        }
+        ChooseField(nav, "Merchant", Choice.MERCHANT, s.platformId, { id -> vm.update { it.copy(platformId = id) } }, none = "No merchant")
         LedgerTextField(
             s.title, { t -> vm.update { it.copy(title = t) } }, "Title",
             supporting = "Defaults to the merchant name", error = errors.title.takeIf { showErrors }, capitalization = KeyboardCapitalization.Sentences,
         )
-        PickerField(
-            "Account",
-            sources.map { Option<String?>(it.id, "${it.displayName} · ${it.currency}") },
-            s.sourceId,
+        ChooseField(
+            nav, "Account", Choice.ACCOUNT, s.sourceId,
             { id -> vm.update { d -> d.copy(sourceId = id, methodId = null, currency = if (d.amountText.isBlank()) snapshot.sourceById[id]?.currency ?: d.currency else d.currency) } },
             placeholder = "Choose the account that paid",
             supporting = source?.let { "${it.type.label} · ${it.balanceLabel} ${MoneyFormatter.format(snapshot.balanceOf(it.id), it.currency)}" },
@@ -165,22 +144,19 @@ fun AddExpenseFormScreen(nav: NavController, vm: AddExpenseViewModel) {
             )
         }
         if (source != null) {
-            val methodOptions = (if (source.needsPaymentMethod) emptyList() else listOf(Option<String?>(null, "Not recorded"))) +
-                methods.sortedBy { it.type == PaymentMethodType.UNKNOWN }.map { Option<String?>(it.id, it.name) }
-            PickerField(
-                "Paid via",
-                methodOptions,
+            ChooseField(
+                nav, "Paid via", Choice.METHOD,
                 s.methodId ?: if (source.needsPaymentMethod) com.gajjartejas.expenses.ledger.LedgerSeed.UNKNOWN_METHOD_ID else null,
                 { id -> vm.update { it.copy(methodId = id) } },
+                none = if (source.needsPaymentMethod) null else "Not recorded", title = "Choose payment method",
                 supporting = if (source.needsPaymentMethod) "Bank-funded payments record how they were paid. Use Unknown if unsure." else "Optional",
             )
         }
         Text("Status", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         ChoiceChips(listOf(true, false), setOf(s.posted), { if (it) "Posted" else "Pending" }, { p -> vm.update { it.copy(posted = p) } })
         if (!s.posted) InfoBanner("A pending payment does not change balances or spending until it posts.")
-        PickerField(
-            "Spending category", categoryOptions(snapshot, includeNone = "Uncategorized"), s.categoryId,
-            { id -> vm.update { it.copy(categoryId = id) } },
+        ChooseField(
+            nav, "Spending category", Choice.CATEGORY, s.categoryId, { id -> vm.update { it.copy(categoryId = id) } }, none = "Uncategorized",
             supporting = "Split across several categories later from the expense.",
         )
         ClassificationPickers(
@@ -460,7 +436,7 @@ fun EditDraftItemScreen(nav: NavController, vm: AddExpenseViewModel, index: Int,
         LedgerTextField(line.notes, { line = line.copy(notes = it) }, "Note for this purchase (optional)")
         SectionHeader("Item")
         if (line.isNew) {
-            ItemFields(line, { line = it }, snapshot, nameError = nameError.takeIf { showErrors })
+            ItemFields(nav, line, { line = it }, nameError = nameError.takeIf { showErrors })
         } else {
             RowGroup {
                 DetailRow("Name", line.name)

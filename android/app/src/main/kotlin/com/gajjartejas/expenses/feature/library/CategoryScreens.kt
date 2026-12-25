@@ -30,7 +30,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,23 +55,24 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
-import com.gajjartejas.expenses.core.ui.components.Option
-import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.StatusPill
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.common.returnAddedCategory
 import com.gajjartejas.expenses.ledger.CategoryDraft
 import com.gajjartejas.expenses.navigation.AuditHistoryRoute
 import com.gajjartejas.expenses.navigation.EditCategoryRoute
 
-private data class CategoryNode(val category: Category, val depth: Int)
+internal data class CategoryNode(val category: Category, val depth: Int)
 
 private data class CategoryUse(val expenses: Int, val otherTransactions: Int, val items: Int, val children: Int)
 
@@ -86,10 +86,10 @@ private class CategoryModel(
     val activeCount get() = spendingTrees.sumOf { it.size } + otherTrees.sumOf { it.size }
 }
 
-private fun categoryModel(snapshot: LedgerSnapshot): CategoryModel {
-    val active = snapshot.categories.filter { !it.isArchived }
-    val activeIds = active.map { it.id }.toSet()
-    val children = active.filter { it.parentId != null }.groupBy { it.parentId!! }
+/** Each root of [categories] followed by what is beneath it, expense categories first. One whose parent is not among them is a root too. */
+internal fun categoryTrees(categories: List<Category>): List<List<CategoryNode>> {
+    val ids = categories.map { it.id }.toSet()
+    val children = categories.filter { it.parentId != null }.groupBy { it.parentId!! }
     fun tree(root: Category): List<CategoryNode> {
         val out = mutableListOf<CategoryNode>()
         val seen = mutableSetOf<String>()
@@ -101,9 +101,12 @@ private fun categoryModel(snapshot: LedgerSnapshot): CategoryModel {
         walk(root, 0)
         return out
     }
-    // A category whose parent is archived or missing shows as a root, so nothing active is hidden.
-    val roots = active.filter { it.parentId == null || it.parentId !in activeIds }.sortedBy { it.name.lowercase() }
-    val (spending, other) = roots.partition { it.type == CategoryType.EXPENSE }
+    return categories.filter { it.parentId == null || it.parentId !in ids }
+        .sortedWith(compareBy({ it.type != CategoryType.EXPENSE }, { it.name.lowercase() })).map(::tree)
+}
+
+private fun categoryModel(snapshot: LedgerSnapshot): CategoryModel {
+    val (spending, other) = categoryTrees(snapshot.categories.filter { !it.isArchived }).partition { it.first().category.type == CategoryType.EXPENSE }
 
     // An expense counts once for a category, whether the expense or one of its payments names it.
     val expenseUses = HashMap<String, Int>()
@@ -128,7 +131,7 @@ private fun categoryModel(snapshot: LedgerSnapshot): CategoryModel {
         )
     }
     return CategoryModel(
-        spending.map(::tree), other.map(::tree),
+        spending, other,
         snapshot.categories.filter { it.isArchived }.sortedBy { snapshot.categoryPath(it.id).lowercase() },
         uses,
     )
@@ -256,7 +259,7 @@ private fun typeHint(type: CategoryType) = when (type) {
 
 /** 49 · Edit category: name, type, parent, icon and description, plus archive or restore. */
 @Composable
-fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String?) {
+fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String?, suggestedName: String? = null) {
     val engine = rememberEngine()
     val submitter = rememberSubmitter()
     val newId = rememberStableId()
@@ -271,7 +274,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
     }
     val id = categoryId ?: newId
     val initialParent = existing?.parentId ?: parentId?.takeIf { snapshot.categoryById.containsKey(it) }
-    var name by rememberSaveable(id) { mutableStateOf(existing?.name.orEmpty()) }
+    var name by rememberSaveable(id) { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
     var type by rememberSaveable(id) { mutableStateOf(existing?.type ?: initialParent?.let { snapshot.categoryById[it]?.type } ?: CategoryType.EXPENSE) }
     var parent by rememberSaveable(id) { mutableStateOf(initialParent) }
     var icon by rememberSaveable(id) { mutableStateOf(existing?.icon) }
@@ -279,14 +282,6 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
     var attempted by rememberSaveable { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
 
-    val excluded = remember(snapshot, id) { snapshot.withDescendants(id) }
-    val parentOptions = remember(snapshot, excluded, parent) {
-        listOf(Option<String?>(null, "None · top level")) +
-            snapshot.categories
-                .filter { it.id !in excluded && (!it.isArchived || it.id == parent) }
-                .map { Option<String?>(it.id, snapshot.categoryPath(it.id)) }
-                .sortedBy { it.label.lowercase() }
-    }
     val trimmed = name.trim()
     val duplicate = trimmed.isNotEmpty() && snapshot.categories.any { it.id != id && it.parentId == parent && it.name.equals(trimmed, ignoreCase = true) }
     val nameError = when {
@@ -300,7 +295,7 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
         attempted = true
         if (trimmed.isEmpty() || duplicate) return
         val draft = CategoryDraft(id, trimmed, type, parent, icon, existing?.color, description.trim().ifEmpty { null })
-        submitter.run({ ledger.records { saveCategory(draft) } }) { nav.popBackStack() }
+        submitter.run({ ledger.records { saveCategory(draft) } }) { if (existing != null || !nav.returnAddedCategory(id, type)) nav.popBackStack() }
     }
 
     FormScaffold(
@@ -330,11 +325,8 @@ fun EditCategoryScreen(nav: NavController, categoryId: String?, parentId: String
             ChoiceChips(CategoryType.entries, setOf(type), { it.label }, { type = it })
             Text(typeHint(type), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        PickerField(
-            label = "Parent category",
-            options = parentOptions,
-            selected = parent,
-            onSelect = { parent = it },
+        ChooseField(
+            nav, "Parent category", Choice.CATEGORY, parent, { parent = it }, none = "None · top level", exclude = id,
             supporting = "Reports for a parent include its subcategories. A category cannot sit under itself or its subcategories.",
         )
         IconChooser(selected = icon, onSelect = { icon = it })

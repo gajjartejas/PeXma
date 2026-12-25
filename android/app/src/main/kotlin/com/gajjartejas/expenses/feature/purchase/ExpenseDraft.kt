@@ -21,7 +21,6 @@ import com.gajjartejas.expenses.core.time.LedgerDates
 import com.gajjartejas.expenses.data.LedgerSnapshot
 import com.gajjartejas.expenses.ledger.DraftAttachment
 import com.gajjartejas.expenses.ledger.ItemDraft
-import com.gajjartejas.expenses.ledger.NewPlatform
 import com.gajjartejas.expenses.ledger.Posting
 import com.gajjartejas.expenses.ledger.PurchaseDraft
 import com.gajjartejas.expenses.ledger.PurchaseLine
@@ -109,9 +108,6 @@ data class ExpenseDraftState(
     val posted: Boolean = true,
     val title: String = "",
     val platformId: String? = null,
-    val newPlatformId: String,
-    val newPlatformName: String = "",
-    val newMerchantMode: Boolean = false,
     val sourceId: String? = null,
     val methodId: String? = null,
     val billedAmountText: String = "",
@@ -178,7 +174,7 @@ class AddExpenseViewModel(
         val today = LedgerDates.localDate(container.clock.now(), settings.zone)
         return ExpenseDraftState(
             expenseId = container.newId(), transactionId = container.newId(), entryId = container.newId(),
-            currency = settings.reportingCurrency, date = Iso.date(today), newPlatformId = container.newId(), recurringId = recurringId,
+            currency = settings.reportingCurrency, date = Iso.date(today), recurringId = recurringId,
         )
     }
 
@@ -226,8 +222,7 @@ class AddExpenseViewModel(
     }
 
     fun merchantName(snapshot: LedgerSnapshot): String? {
-        val s = _state.value
-        return s.platformId?.let { snapshot.platformById[it]?.name } ?: s.newPlatformName.trim().ifEmpty { null }
+        return _state.value.platformId?.let { snapshot.platformById[it]?.name }
     }
 
     fun upsertLine(index: Int, line: DraftLine): Int {
@@ -270,7 +265,6 @@ class AddExpenseViewModel(
         val instant = LedgerDates.instantFor(s.localDate, zone, container.clock.now())
         val source = snapshot.sourceById[s.sourceId] ?: throw com.gajjartejas.expenses.ledger.LedgerError("Choose the account that paid")
         val amount = s.amountMinor() ?: throw com.gajjartejas.expenses.ledger.LedgerError("Enter the amount paid")
-        val newPlatform = if (s.platformId == null && s.newPlatformName.isNotBlank()) NewPlatform(s.newPlatformId, s.newPlatformName.trim()) else null
         val title = s.title.trim().ifEmpty { merchantName(snapshot) ?: "" }
         val classification = s.necessity?.let {
             Classification(ExpenseFrequency.valueOf(s.frequency), ExpensePredictability.valueOf(s.predictability), ExpenseNecessity.valueOf(it))
@@ -281,7 +275,7 @@ class AddExpenseViewModel(
             posting = if (s.posted) Posting.posted(instant) else Posting.pending(instant),
             sourceId = source.id, methodId = s.methodId,
             billedAmountMinor = if (source.currency != s.currency) MoneyParser.parseOrNull(s.billedAmountText, source.currency) else null,
-            platformId = s.platformId, newPlatform = newPlatform, description = s.description,
+            platformId = s.platformId, description = s.description,
             categoryIds = listOfNotNull(s.categoryId), classification = classification, isSubscription = s.isSubscription,
             lines = s.lines.map { line ->
                 PurchaseLine(

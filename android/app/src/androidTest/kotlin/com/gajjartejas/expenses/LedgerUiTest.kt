@@ -181,9 +181,45 @@ abstract class LedgerUiTest {
         throw AssertionError("Never found a steady place to tap: ${matcher.description}")
     }
 
-    /** Opens a dropdown by its label and chooses an option containing [option]. With many options it is a list to search. */
-    protected fun pick(label: String, option: String, index: Int = 0) {
+    private val choosing get() = nav.currentDestination?.hasRoute(ChooseRoute::class) == true
+    private val searchField = SemanticsMatcher("search field") { node -> node.config.getOrNull(SemanticsProperties.Text)?.any { it.text.startsWith("Search ") } == true } and hasSetTextAction()
+
+    /** Opens the screen with the choices of a field and types in its search. */
+    protected fun search(label: String, words: String, index: Int = 0) {
         tap(hasText(label) and hasClickAction() and isField, index)
+        await("the choices of $label") { choosing }
+        rule.waitUntil(8_000) { rule.onAllNodes(searchField).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(searchField).onFirst().performTextReplacement(words)
+        rule.waitForIdle()
+    }
+
+    /** Adds a record from the choices of a field, which starts with the name that was searched for. */
+    protected fun addChoice(label: String, name: String, saveButton: String, fillIn: () -> Unit = {}) {
+        val form = nav.currentBackStackEntry!!.id
+        search(label, name)
+        choose("Add “$name”")
+        await("the form for $name") { !choosing }
+        rule.waitUntil(8_000) { fieldHolds(name) }
+        fillIn()
+        click(saveButton)
+        await("the form with $label") { nav.currentBackStackEntry?.id == form }
+        rule.waitForIdle()
+    }
+
+    /** Opens a dropdown, or the screen with a field's choices, by its label and chooses an option containing [option]. */
+    protected fun pick(label: String, option: String, index: Int = 0) {
+        val form = nav.currentBackStackEntry!!.id
+        tap(hasText(label) and hasClickAction() and isField, index)
+        rule.waitUntil(8_000) { choosing || rule.onAllNodes(isPopup() or isDialog()).fetchSemanticsNodes().isNotEmpty() }
+        if (choosing) {
+            rule.waitUntil(8_000) { rule.onAllNodes(searchField).fetchSemanticsNodes().isNotEmpty() }
+            rule.onAllNodes(searchField).onFirst().performTextReplacement(option)
+            // The list names a category by itself, with its parents below.
+            choose(option.substringAfterLast(" › "))
+            await("the form with $label") { nav.currentBackStackEntry?.id == form }
+            rule.waitForIdle()
+            return
+        }
         val item = hasText(option, substring = true) and hasClickAction() and !isField and (hasAnyAncestor(isPopup()) or hasAnyAncestor(isDialog()))
         val search = hasText("Search") and hasSetTextAction()
         fun shown(matcher: SemanticsMatcher) = rule.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
@@ -297,6 +333,11 @@ abstract class LedgerUiTest {
             "48-categories" to CategoriesRoute, "49-edit-category" to EditCategoryRoute(electronics), "50-merchants" to MerchantsRoute,
             "51-edit-merchant" to EditMerchantRoute(amazon), "52-attachments" to AttachmentsRoute("EXPENSE", expense),
             "54-audit-history" to AuditHistoryRoute(EntityType.EXPENSE, expense), "55-more" to MoreRoute, "56-settings" to SettingsRoute, "57-sync" to SyncRoute, "58-export" to ExportRoute,
+            "59-choose-merchant" to ChooseRoute("MERCHANT", "x", "Choose merchant", listOf(amazon), none = "No merchant"),
+            "60-choose-account" to ChooseRoute("ACCOUNT", "x", "Choose the receiving account", listOf(bank), currency = "INR"),
+            "61-choose-category" to ChooseRoute("CATEGORY", "x", "Choose spending category", listOf(electronics), none = "Uncategorized"),
+            "62-choose-categories" to ChooseRoute("CATEGORY", "x", "Choose categories", listOf(shopping, electronics), multiple = true, expenseOnly = true),
+            "63-choose-method" to ChooseRoute("METHOD", "x", "Choose payment method"),
         )
     }
 }

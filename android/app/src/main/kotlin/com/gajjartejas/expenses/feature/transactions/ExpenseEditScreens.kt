@@ -31,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
-import com.gajjartejas.expenses.core.model.CategoryType
 import com.gajjartejas.expenses.core.model.Classification
 import com.gajjartejas.expenses.core.model.EntryDirection
 import com.gajjartejas.expenses.core.model.Expense
@@ -69,6 +68,9 @@ import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseCategoriesField
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
@@ -76,20 +78,11 @@ import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.feature.common.today
 import com.gajjartejas.expenses.ledger.CorrectionDraft
 import com.gajjartejas.expenses.ledger.ExpenseEdit
-import com.gajjartejas.expenses.ledger.NewPlatform
 import com.gajjartejas.expenses.navigation.ArchiveExpenseRoute
 import com.gajjartejas.expenses.navigation.CorrectPaymentRoute
 import com.gajjartejas.expenses.navigation.SplitCategoriesRoute
 import com.gajjartejas.expenses.reporting.SpendingEngine
 import kotlin.math.abs
-
-private const val NO_MERCHANT = "__none__"
-private const val NEW_MERCHANT = "__new__"
-
-/** Expense categories offered in pickers, plus any already chosen even if archived since. */
-private fun LedgerSnapshot.expenseCategoryIds(keep: Collection<String>): List<String> =
-    categories.filter { (it.type == CategoryType.EXPENSE && !it.isArchived) || it.id in keep }
-        .map { it.id }.sortedBy { categoryPath(it).lowercase() }
 
 private fun LedgerSnapshot.purchaseOf(expense: Expense): LedgerEvent? =
     eventsByExpense[expense.id].orEmpty().filter { it.type == TransactionType.PURCHASE }
@@ -112,10 +105,8 @@ fun EditExpenseScreen(nav: NavController, expenseId: String) {
 private fun EditExpenseForm(nav: NavController, engine: SpendingEngine, expense: Expense) {
     val submitter = rememberSubmitter()
     val snapshot = engine.snapshot
-    val newPlatformId = rememberStableId("platform")
     var title by rememberSaveable { mutableStateOf(expense.title) }
-    var merchant by rememberSaveable { mutableStateOf(expense.platformId ?: NO_MERCHANT) }
-    var newMerchant by rememberSaveable { mutableStateOf("") }
+    var merchant by rememberSaveable { mutableStateOf(expense.platformId) }
     var date by rememberSaveable { mutableStateOf(expense.date) }
     var categories by rememberSaveable { mutableStateOf(expense.categoryIds) }
     var classified by rememberSaveable { mutableStateOf(expense.classification != null) }
@@ -128,14 +119,7 @@ private fun EditExpenseForm(nav: NavController, engine: SpendingEngine, expense:
     var attempted by rememberSaveable { mutableStateOf(false) }
 
     val purchase = remember(engine, expense.id) { snapshot.purchaseOf(expense) }
-    val merchantOptions = remember(snapshot) {
-        listOf(Option(NO_MERCHANT, "No merchant")) +
-            snapshot.platforms.filter { !it.isArchived || it.id == expense.platformId }.sortedBy { it.name.lowercase() }.map { Option(it.id, it.name) } +
-            Option(NEW_MERCHANT, "New merchant…")
-    }
-    val categoryIds = remember(snapshot, expense.id) { snapshot.expenseCategoryIds(expense.categoryIds) }
     val titleError = if (attempted && title.isBlank()) "Enter a title" else null
-    val merchantError = if (attempted && merchant == NEW_MERCHANT && newMerchant.isBlank()) "Enter a merchant name" else null
     val categoriesChanged = categories.toSet() != expense.categoryIds.toSet()
 
     FormScaffold(
@@ -151,13 +135,13 @@ private fun EditExpenseForm(nav: NavController, engine: SpendingEngine, expense:
                     modifier = Modifier.weight(1f),
                     onClick = {
                         attempted = true
-                        if (title.isBlank() || (merchant == NEW_MERCHANT && newMerchant.isBlank())) return@PrimaryButton
+                        if (title.isBlank()) return@PrimaryButton
                         val edit = ExpenseEdit(
                             expenseId = expense.id,
                             title = title.trim(),
                             date = date,
-                            platformId = merchant.takeIf { it != NO_MERCHANT && it != NEW_MERCHANT },
-                            newPlatform = if (merchant == NEW_MERCHANT) NewPlatform(newPlatformId, newMerchant.trim()) else null,
+                            platformId = merchant,
+                            newPlatform = null,
                             categoryIds = categories,
                             classification = if (classified) Classification(frequency, predictability, necessity) else null,
                             isSubscription = subscription,
@@ -171,31 +155,20 @@ private fun EditExpenseForm(nav: NavController, engine: SpendingEngine, expense:
         },
     ) {
         LedgerTextField(title, { title = it }, "Title", error = titleError)
-        PickerField("Merchant", merchantOptions, merchant, { merchant = it })
-        if (merchant == NEW_MERCHANT) {
-            LedgerTextField(newMerchant, { newMerchant = it }, "New merchant name", error = merchantError, supporting = "Saved to your merchants")
-        }
+        ChooseField(nav, "Merchant", Choice.MERCHANT, merchant, { merchant = it }, none = "No merchant")
         PairedFields {
             DateField("Date", date, { date = it }, Modifier.weight(1f))
             PickerField("Status", ExpenseStatus.entries.map { Option(it, it.label) }, status, { status = it }, Modifier.weight(1f))
         }
 
-        SectionHeader("Categories")
-        ChoiceChips(
-            options = categoryIds,
-            selected = categories.toSet(),
-            label = { snapshot.categoryPath(it) },
-            onToggle = { id -> categories = if (id in categories) categories - id else categories + id },
-        )
-        Text(
-            when {
-                categories.isEmpty() -> "Uncategorized. The purchase still counts once in overall spending."
+        ChooseCategoriesField(
+            nav, "Categories", categories, { categories = it }, placeholder = "Uncategorized",
+            supporting = when {
+                categories.isEmpty() -> "The purchase still counts once in overall spending."
                 categories.size == 1 -> "The whole purchase amount moves to ${snapshot.categoryName(categories.first())}."
                 categoriesChanged -> "With several categories the money keeps its current split. Use Split categories to set each share."
                 else -> "Split across ${categories.size} categories. Use Split categories to change the shares."
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
         SectionHeader("Classification")
@@ -286,7 +259,6 @@ private fun SplitCategoriesForm(nav: NavController, engine: SpendingEngine, purc
         )
     }
     var attempted by rememberSaveable { mutableStateOf(false) }
-    val categoryIds = remember(snapshot) { snapshot.expenseCategoryIds(rows.mapNotNull { it.categoryId }) }
     val parsed = rows.map { parseAmount(it.amount, currency) }
     val sum = parsed.sumOf { it.first ?: 0L }
     val remaining = purchase.amountMinor - sum
@@ -340,12 +312,9 @@ private fun SplitCategoriesForm(nav: NavController, engine: SpendingEngine, purc
             val error = parsed[index].second?.takeIf { attempted || row.amount.isNotBlank() }
             // The category has the whole width, so a long name such as "Household shopping › Electronics" stays readable.
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PickerField(
-                    "Category",
-                    categoryIds.map { Option(it, snapshot.categoryPath(it)) },
-                    row.categoryId,
-                    { id -> update(index) { it.copy(categoryId = id) } },
-                    placeholder = "Choose",
+                ChooseField(
+                    nav, "Category", Choice.CATEGORY, row.categoryId, { id -> update(index) { it.copy(categoryId = id) } },
+                    placeholder = "Choose", expenseOnly = true, key = "share-${row.key}",
                     error = when {
                         row.categoryId != null && row.categoryId in duplicates -> "Used twice"
                         row.categoryId == null && attempted -> "Choose a category"

@@ -41,13 +41,15 @@ import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
 import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.PairedFields
-import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
 import com.gajjartejas.expenses.core.ui.components.SummaryCard
 import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
+import com.gajjartejas.expenses.feature.accounts.usableSources
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -234,9 +236,9 @@ fun RecordCashbackScreen(nav: NavController, purchaseId: String?) {
     val snapshot = engine.snapshot
     val zone = engine.context.zone
     val purchase = chosenPurchase?.let { snapshot.eventById[it] }?.takeIf { it.type == TransactionType.PURCHASE }
-    val sources = snapshot.usableSourceOptions()
-    val purchaseSource = purchase?.let { snapshot.primarySourceId(it) }?.takeIf { id -> sources.any { it.value == id } }
-    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.value == id } } ?: purchaseSource ?: sources.firstOrNull()?.value
+    val sources = snapshot.usableSources()
+    val purchaseSource = purchase?.let { snapshot.primarySourceId(it) }?.takeIf { id -> sources.any { it.id == id } }
+    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.id == id } } ?: purchaseSource ?: sources.firstOrNull()?.id
     val currency = sourceId?.let { snapshot.sourceById[it]?.currency } ?: engine.context.currency
     val (amount, amountError) = parseAmount(amountText, currency)
     val candidates = rememberReport(snapshot.events.size, engine, query) { snapshot.searchPurchases(query, limit = 6) }.orEmpty()
@@ -301,8 +303,8 @@ fun RecordCashbackScreen(nav: NavController, purchaseId: String?) {
         }
 
         SectionHeader("Credit")
-        PickerField(
-            "Receiving account", sources, sourceId, { sourceChoice = it },
+        ChooseField(
+            nav, "Receiving account", Choice.ACCOUNT, sourceId, { sourceChoice = it },
             placeholder = "Choose an account",
             supporting = when {
                 sources.isEmpty() -> null
@@ -357,9 +359,9 @@ fun ReverseCashbackScreen(nav: NavController, cashbackId: String) {
     val taken = reversals.sumOf { it.amountMinor }
     val remaining = (cashback.amountMinor - taken).coerceAtLeast(0)
     val purchase = snapshot.linkedPurchaseOf(cashback)
-    val sources = snapshot.usableSourceOptions(currency = currency)
-    val receivedOn = snapshot.primarySourceId(cashback)?.takeIf { id -> sources.any { it.value == id } }
-    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.value == id } } ?: receivedOn ?: sources.firstOrNull()?.value
+    val sources = snapshot.usableSources(currency = currency)
+    val receivedOn = snapshot.primarySourceId(cashback)?.takeIf { id -> sources.any { it.id == id } }
+    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.id == id } } ?: receivedOn ?: sources.firstOrNull()?.id
     val text = amountText ?: if (remaining > 0) MoneyFormatter.toInput(remaining, currency) else ""
     val (parsed, parseError) = parseAmount(text, currency)
     val amountError = parseError ?: parsed?.takeIf { it > remaining }?.let { "Only ${MoneyFormatter.format(remaining, currency)} can still be taken back" }
@@ -434,8 +436,8 @@ fun ReverseCashbackScreen(nav: NavController, cashbackId: String) {
                 )
                 DateField("Date taken", date, { date = it }, Modifier.weight(1f))
             }
-            PickerField(
-                "Account", sources, sourceId, { sourceChoice = it },
+            ChooseField(
+                nav, "Account", Choice.ACCOUNT, sourceId, { sourceChoice = it }, currency = currency,
                 placeholder = "Choose an account",
                 supporting = if (sourceId == receivedOn) "The account that received the reward" else "An account in $currency",
                 error = if (sources.isEmpty()) "No usable account in $currency" else null,

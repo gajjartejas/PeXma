@@ -79,6 +79,8 @@ import com.gajjartejas.expenses.core.ui.components.SwitchRow
 import com.gajjartejas.expenses.core.ui.components.currencyOptions
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSettings
@@ -420,17 +422,6 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
         listOf(newOption) + snapshot.expenses.filter { !it.isArchived || it.id == existing?.expenseId }
             .sortedWith(compareBy<Expense> { if (it.status == ExpenseStatus.PLANNED) 0 else 1 }.thenByDescending { it.date }).map(::templateOption)
     } ?: (listOf(newOption) + listOfNotNull(snapshot.expenseById[expenseChoice]?.let(::templateOption)))
-    val sourceOptions = remember(snapshot) {
-        listOf(Option<String?>(null, "Not set")) + snapshot.sources.filter { it.isUsable || it.id == existing?.sourceId }
-            .map { Option<String?>(it.id, it.displayName) }
-    }
-    val merchantOptions = remember(snapshot) {
-        listOf(Option<String?>(null, "None")) + snapshot.platforms.filter { !it.isArchived }.sortedBy { it.name.lowercase() }.map { Option<String?>(it.id, it.name) }
-    }
-    val categoryOptions = remember(snapshot) {
-        listOf(Option<String?>(null, "None")) + snapshot.categories.filter { !it.isArchived }
-            .map { Option<String?>(it.id, snapshot.categoryPath(it.id)) }.sortedBy { it.label.lowercase() }
-    }
     val reminderOptions = listOf<Option<Int?>>(Option(null, "Off"), Option(0, "On the due date")) +
         listOf(1, 2, 3, 5, 7, 14).map { Option<Int?>(it, reminderLabel(it)) } +
         listOfNotNull(reminder?.takeIf { it !in setOf(0, 1, 2, 3, 5, 7, 14) }?.let { Option<Int?>(it, reminderLabel(it)) })
@@ -490,8 +481,8 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
         )
         if (newTemplate) {
             LedgerTextField(templateTitle, { templateTitle = it }, "Title", error = if (attempted) titleError else null)
-            PickerField("Merchant", merchantOptions, merchantId, { merchantId = it })
-            PickerField("Category", categoryOptions, categoryId, { categoryId = it })
+            ChooseField(nav, "Merchant", Choice.MERCHANT, merchantId, { merchantId = it }, none = "None")
+            ChooseField(nav, "Category", Choice.CATEGORY, categoryId, { categoryId = it }, none = "None")
             RowGroup { SwitchRow("Subscription", isSubscription, { isSubscription = it }, subtitle = "Counts under the Subscriptions quick filter once paid") }
         }
 
@@ -533,7 +524,7 @@ fun EditRecurringScreen(nav: NavController, recurringId: String?) {
         )
 
         SectionHeader("Payment and reminder")
-        PickerField("Funding account", sourceOptions, sourceId, { sourceId = it }, supporting = "The account expected to pay; the payment itself records the actual one")
+        ChooseField(nav, "Funding account", Choice.ACCOUNT, sourceId, { sourceId = it }, none = "Not set", supporting = "The account expected to pay; the payment itself records the actual one")
         PickerField(
             "Reminder", reminderOptions, reminder,
             onSelect = { days ->

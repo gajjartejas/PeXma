@@ -19,11 +19,11 @@ import com.gajjartejas.expenses.navigation.TransferRoute
 /** Registers screens 22–29 and 36–39: payment sources, methods, standalone events, transfers, repayments and snapshots. */
 fun NavGraphBuilder.registerAccountsScreens(nav: NavController) {
     composable<AccountsRoute> { AccountsScreen(nav) }
-    composable<AddSourceRoute> { entry -> AddSourceScreen(nav, entry.toRoute<AddSourceRoute>().type) }
+    composable<AddSourceRoute> { entry -> entry.toRoute<AddSourceRoute>().let { AddSourceScreen(nav, it.type, it.name, it.currency) } }
     composable<AccountDetailsRoute> { entry -> AccountDetailsScreen(nav, entry.toRoute<AccountDetailsRoute>().sourceId) }
     composable<EditSourceRoute> { entry -> EditSourceScreen(nav, entry.toRoute<EditSourceRoute>().sourceId) }
     composable<PaymentMethodsRoute> { PaymentMethodsScreen(nav) }
-    composable<EditMethodRoute> { entry -> EditMethodScreen(nav, entry.toRoute<EditMethodRoute>().methodId) }
+    composable<EditMethodRoute> { entry -> entry.toRoute<EditMethodRoute>().let { EditMethodScreen(nav, it.methodId, it.name) } }
     composable<RecordTransactionRoute> { entry -> RecordTransactionScreen(nav, entry.toRoute<RecordTransactionRoute>().sourceId) }
     composable<TransferRoute> { entry -> TransferScreen(nav, entry.toRoute<TransferRoute>().fromId) }
     composable<PayCardRoute> { entry -> PayCardScreen(nav, entry.toRoute<PayCardRoute>().cardId) }

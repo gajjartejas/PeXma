@@ -5,8 +5,6 @@ import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Unarchive
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +39,7 @@ import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberStableId
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.common.returnAddedRecord
 import com.gajjartejas.expenses.navigation.EditMethodRoute
 
 private const val METHOD_EXPLANATION = "A method describes how a payment moved through a funding account. Methods have no balance."
@@ -106,7 +105,7 @@ private fun MethodGroup(methods: List<PaymentMethod>, usage: Map<String, Int>, o
 
 /** 28 · Add or edit a payment method; archiving keeps it on earlier entries. */
 @Composable
-fun EditMethodScreen(nav: NavController, methodId: String?) {
+fun EditMethodScreen(nav: NavController, methodId: String?, suggestedName: String? = null) {
     val engine = rememberEngine()
     if (engine == null) { Loading(); return }
     val existing = methodId?.let { engine.snapshot.methodById[it] }
@@ -117,16 +116,16 @@ fun EditMethodScreen(nav: NavController, methodId: String?) {
         return
     }
     val usage = rememberReport(engine.snapshot.events.size, engine.snapshot) { engine.snapshot.methodUsage() } ?: run { Loading(); return }
-    MethodForm(nav, existing, existing?.let { usage[it.id] } ?: 0)
+    MethodForm(nav, existing, existing?.let { usage[it.id] } ?: 0, suggestedName)
 }
 
 @Composable
-private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount: Int) {
+private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount: Int, suggestedName: String?) {
     val submitter = rememberSubmitter()
     val newId = rememberStableId()
     val id = existing?.id ?: newId
     val isUnknown = existing?.type == PaymentMethodType.UNKNOWN
-    var name by rememberSaveable { mutableStateOf(existing?.name.orEmpty()) }
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: suggestedName.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(existing?.type ?: PaymentMethodType.UPI) }
     var attempted by rememberSaveable { mutableStateOf(false) }
     var confirmArchive by rememberSaveable { mutableStateOf(false) }
@@ -137,7 +136,7 @@ private fun MethodForm(nav: NavController, existing: PaymentMethod?, usageCount:
         attempted = true
         if (name.isBlank()) return
         val draft = com.gajjartejas.expenses.ledger.MethodDraft(id, name.trim(), type)
-        submitter.run({ ledger.records { saveMethod(draft) } }) { nav.popBackStack() }
+        submitter.run({ ledger.records { saveMethod(draft) } }) { if (existing != null || !nav.returnAddedRecord(id)) nav.popBackStack() }
     }
 
     FormScaffold(

@@ -35,7 +35,6 @@ import com.gajjartejas.expenses.core.ui.components.ChoiceChips
 import com.gajjartejas.expenses.core.ui.components.DateField
 import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.ErrorBanner
-import com.gajjartejas.expenses.core.ui.components.FitText
 import com.gajjartejas.expenses.core.ui.components.FormScaffold
 import com.gajjartejas.expenses.core.ui.components.GroupDivider
 import com.gajjartejas.expenses.core.ui.components.InfoBanner
@@ -52,6 +51,9 @@ import com.gajjartejas.expenses.core.ui.components.SummaryFigure
 import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
+import com.gajjartejas.expenses.feature.common.Accounts
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
@@ -135,10 +137,6 @@ private fun RecordTransactionForm(nav: NavController, snapshot: LedgerSnapshot, 
     val source = sources.firstOrNull { it.id == sourceSel } ?: sources.first()
     val direction = directionSel ?: defaultDirection(type, source)
     val amount = MoneyParser.parse(amountText, source.currency)
-    val categoryOptions = remember(snapshot) {
-        listOf(Option<String?>(null, "None")) + snapshot.categories.filter { !it.isArchived }
-            .map { Option<String?>(it.id, snapshot.categoryPath(it.id)) }.sortedBy { it.label.lowercase() }
-    }
 
     fun save() {
         attempted = true
@@ -169,11 +167,8 @@ private fun RecordTransactionForm(nav: NavController, snapshot: LedgerSnapshot, 
             selected = type,
             onSelect = { type = it; directionSel = null },
         )
-        PickerField(
-            label = "Account",
-            options = sourceOptions(sources),
-            selected = source.id,
-            onSelect = { sourceSel = it; directionSel = null },
+        ChooseField(
+            nav, "Account", Choice.ACCOUNT, source.id, { id -> if (id != null) { sourceSel = id; directionSel = null } },
             supporting = source.balanceText(snapshot),
         )
         AmountField(
@@ -191,19 +186,11 @@ private fun RecordTransactionForm(nav: NavController, snapshot: LedgerSnapshot, 
         }
         DateField("Date", date, { date = it })
         PostingChips(postingSel) { postingSel = it }
-        PickerField(
-            label = "Paid via (optional)",
-            options = snapshot.methodOptions(),
-            selected = methodId,
-            onSelect = { methodId = it },
+        ChooseField(
+            nav, "Paid via (optional)", Choice.METHOD, methodId, { methodId = it }, none = "Not recorded", title = "Choose payment method",
             supporting = if (source.needsPaymentMethod && direction == EntryDirection.DEBIT && methodId == null) "Saved as Unknown for a bank debit" else null,
         )
-        PickerField(
-            label = "Category (optional)",
-            options = categoryOptions,
-            selected = categoryId,
-            onSelect = { categoryId = it },
-        )
+        ChooseField(nav, "Category (optional)", Choice.CATEGORY, categoryId, { categoryId = it }, none = "None")
         LedgerTextField(description, { description = it }, "Description (optional)", supporting = "Defaults to “${type.label}”")
         LedgerTextField(notes, { notes = it }, "Notes (optional)", singleLine = false, minLines = 2)
 
@@ -313,21 +300,17 @@ private fun TransferForm(nav: NavController, snapshot: LedgerSnapshot, sources: 
             }
         },
     ) {
-        PickerField(
-            label = "From",
-            options = sourceOptions(sources),
-            selected = from.id,
+        ChooseField(
+            nav, "From", Choice.ACCOUNT, from.id,
             onSelect = { id ->
-                fromSel = id
+                if (id != null) fromSel = id
                 if (toSel == id) toSel = null
             },
+            title = "Choose the sending account",
             supporting = from.balanceText(snapshot),
         )
-        PickerField(
-            label = "To",
-            options = sourceOptions(toChoices),
-            selected = to?.id,
-            onSelect = { toSel = it },
+        ChooseField(
+            nav, "To", Choice.ACCOUNT, to?.id, { toSel = it }, title = "Choose the receiving account", exclude = from.id,
             placeholder = "Choose an account",
             supporting = to?.balanceText(snapshot),
             error = if (attempted && to == null) "Choose the receiving account" else null,
@@ -359,11 +342,8 @@ private fun TransferForm(nav: NavController, snapshot: LedgerSnapshot, sources: 
         DateField("Date", date, { date = it })
         PostingChips(postingSel) { postingSel = it }
         if (from.needsPaymentMethod) {
-            PickerField(
-                label = "Paid via",
-                options = snapshot.methodOptions(),
-                selected = methodId,
-                onSelect = { methodId = it },
+            ChooseField(
+                nav, "Paid via", Choice.METHOD, methodId, { methodId = it }, none = "Not recorded", title = "Choose payment method",
                 supporting = if (methodId == null) "Saved as Unknown when not recorded" else "How the money left ${from.name}",
             )
         }
@@ -476,24 +456,16 @@ private fun PayCardForm(nav: NavController, snapshot: LedgerSnapshot, sources: L
             }
         },
     ) {
-        PickerField(
-            label = "Card",
-            options = sourceOptions(cards),
-            selected = card.id,
-            onSelect = { cardSel = it },
+        ChooseField(
+            nav, "Card", Choice.ACCOUNT, card.id, { id -> if (id != null) cardSel = id }, accounts = Accounts.CARDS,
             supporting = card.balanceText(snapshot),
         )
-        if (banks.isEmpty()) {
-            ErrorBanner("No account holds funds in ${card.currency}. Add one to pay this card.")
-        } else {
-            PickerField(
-                label = "From account",
-                options = sourceOptions(banks),
-                selected = bank?.id,
-                onSelect = { bankSel = it },
-                supporting = bank?.balanceText(snapshot),
-            )
-        }
+        ChooseField(
+            nav, "From account", Choice.ACCOUNT, bank?.id, { bankSel = it }, title = "Choose the paying account",
+            accounts = Accounts.FUNDS, currency = card.currency, placeholder = "Add an account",
+            supporting = bank?.balanceText(snapshot),
+            error = if (bank == null) "No account holds funds in ${card.currency}. Add one to pay this card." else null,
+        )
         AmountField(
             value = amountText,
             onValueChange = { amountText = it },
@@ -512,11 +484,8 @@ private fun PayCardForm(nav: NavController, snapshot: LedgerSnapshot, sources: L
         DateField("Date", date, { date = it })
         PostingChips(postingSel) { postingSel = it }
         if (bank?.needsPaymentMethod == true) {
-            PickerField(
-                label = "Paid via",
-                options = snapshot.methodOptions(),
-                selected = methodId,
-                onSelect = { methodId = it },
+            ChooseField(
+                nav, "Paid via", Choice.METHOD, methodId, { methodId = it }, none = "Not recorded", title = "Choose payment method",
                 supporting = if (methodId == null) "Saved as Unknown when not recorded" else null,
             )
         }

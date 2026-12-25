@@ -68,8 +68,9 @@ class ExportOnDeviceTest : LedgerUiTest() {
         val files = entries(whole)
         assertEquals("manifest.json", files.keys.first())
         assertTrue("${files.keys}", files.keys.any { it.startsWith("Documents/2026-10-22 Amazon order - Receipt ₹") })
-        assertTrue(files.getValue("Accounts.csv").decodeToString().contains("Amount owed,0.00,1398.00,5.00,1393.00"))
         val month = entries(export(october))
+        // Other tests may have paid with the example card in other months.
+        assertTrue(month.getValue("Accounts.csv").decodeToString().contains("Amount owed,0.00,1398.00,5.00,1393.00"))
         assertFalse("November is not in it", month.values.any { "2026-11-" in it.decodeToString() })
         assertTrue("${month.keys}", month.keys.any { it.startsWith("Documents/") })
 

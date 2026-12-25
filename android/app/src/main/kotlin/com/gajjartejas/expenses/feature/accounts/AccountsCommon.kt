@@ -40,7 +40,6 @@ import com.gajjartejas.expenses.core.ui.LedgerIcons
 import com.gajjartejas.expenses.core.ui.components.AmountTone
 import com.gajjartejas.expenses.core.ui.components.ChoiceChips
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
-import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.money
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 import com.gajjartejas.expenses.data.LedgerSnapshot
@@ -78,20 +77,15 @@ internal fun LedgerSnapshot.entriesFor(sourceId: String): List<SourceEntry> =
 internal fun LedgerSnapshot.hasHistory(sourceId: String): Boolean =
     events.any { ev -> ev.entries.any { it.sourceId == sourceId } } || snapshots.any { it.sourceId == sourceId }
 
-internal fun LedgerSnapshot.usableSources(): List<PaymentSource> = sources.filter { it.isUsable }
+/** Accounts that can receive a new entry, in one currency if given. */
+internal fun LedgerSnapshot.usableSources(currency: String? = null): List<PaymentSource> =
+    sources.filter { it.isUsable && (currency == null || it.currency == currency) }
 
 internal fun LedgerSnapshot.activeMethods(): List<PaymentMethod> =
     methods.filter { !it.isArchived && it.type != PaymentMethodType.UNKNOWN }
 
 internal fun LedgerSnapshot.defaultBankTransferMethod(): String? =
     activeMethods().firstOrNull { it.type == PaymentMethodType.BANK_TRANSFER }?.id
-
-/** “Not recorded” plus every active method. A bank debit without a method is saved with the Unknown method. */
-internal fun LedgerSnapshot.methodOptions(): List<Option<String?>> =
-    listOf(Option<String?>(null, "Not recorded")) + activeMethods().map { Option<String?>(it.id, "${it.name} · ${it.type.label}") }
-
-internal fun sourceOptions(sources: List<PaymentSource>): List<Option<String>> =
-    sources.map { Option(it.id, "${it.displayName} · ${it.currency}") }
 
 internal fun PaymentSource.balanceText(snapshot: LedgerSnapshot): String =
     "$balanceLabel ${money(snapshot.balanceOf(id), currency)}"

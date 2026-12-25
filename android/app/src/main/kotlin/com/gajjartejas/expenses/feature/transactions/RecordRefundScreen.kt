@@ -31,10 +31,12 @@ import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerTextField
 import com.gajjartejas.expenses.core.ui.components.Loading
 import com.gajjartejas.expenses.core.ui.components.PairedFields
-import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SectionHeader
+import com.gajjartejas.expenses.feature.accounts.usableSources
+import com.gajjartejas.expenses.feature.common.Choice
+import com.gajjartejas.expenses.feature.common.ChooseField
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberSettings
 import com.gajjartejas.expenses.feature.common.rememberStableId
@@ -70,9 +72,9 @@ fun RecordRefundScreen(nav: NavController, purchaseId: String) {
     val refundable = (paid - refunded).coerceAtLeast(0)
     val lines = snapshot.effectiveExpense(purchase)?.lines.orEmpty()
         .filter { it.lineTotalMinor != null && (it.currency == null || it.currency == currency) }
-    val sources = snapshot.usableSourceOptions(currency = currency)
-    val purchaseSource = snapshot.primarySourceId(purchase)?.takeIf { id -> sources.any { it.value == id } }
-    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.value == id } } ?: purchaseSource ?: sources.firstOrNull()?.value
+    val sources = snapshot.usableSources(currency = currency)
+    val purchaseSource = snapshot.primarySourceId(purchase)?.takeIf { id -> sources.any { it.id == id } }
+    val sourceId = sourceChoice?.takeIf { id -> sources.any { it.id == id } } ?: purchaseSource ?: sources.firstOrNull()?.id
     val (parsed, parseError) = parseAmount(amountText, currency)
     val amountError = parseError ?: parsed?.takeIf { it > refundable }?.let { "Only ${MoneyFormatter.format(refundable, currency)} can still be refunded" }
     val amount = parsed?.takeIf { amountError == null }
@@ -145,8 +147,8 @@ fun RecordRefundScreen(nav: NavController, purchaseId: String) {
         }
 
         SectionHeader("Refund")
-        PickerField(
-            "Receiving account", sources, sourceId, { sourceChoice = it },
+        ChooseField(
+            nav, "Receiving account", Choice.ACCOUNT, sourceId, { sourceChoice = it }, currency = currency,
             placeholder = "Choose an account",
             supporting = if (sourceId != null && sourceId == purchaseSource) "Same account as the purchase" else "An account in $currency",
             error = if (sources.isEmpty()) "No usable account in $currency" else null,
