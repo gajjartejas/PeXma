@@ -43,6 +43,7 @@ import com.gajjartejas.expenses.core.model.RelationshipType
 import com.gajjartejas.expenses.core.model.TransactionType
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.money.SignStyle
+import com.gajjartejas.expenses.core.ui.ReportBackGestures
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ChoiceChips
 import com.gajjartejas.expenses.core.ui.components.ConfirmDialog
@@ -284,6 +285,7 @@ private fun LinkTransactionSheet(
     val types = RelationshipType.entries.filter { it != RelationshipType.CASHBACK_FOR }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet) {
+        ReportBackGestures()
         // The fields scroll and the Link button stays pinned, so it is reachable with the keyboard open or large text.
         Column(Modifier.fillMaxWidth().padding(horizontal = Dimens.sideInset).navigationBarsPadding().imePadding().padding(bottom = 16.dp)) {
             Column(

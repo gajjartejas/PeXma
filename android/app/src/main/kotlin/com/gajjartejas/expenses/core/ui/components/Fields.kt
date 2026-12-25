@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.gajjartejas.expenses.core.money.Currencies
 import com.gajjartejas.expenses.core.time.LedgerDates
+import com.gajjartejas.expenses.core.ui.ReportBackGestures
 import com.gajjartejas.expenses.core.ui.theme.Dimens
 import java.time.Instant
 import java.time.LocalDate
@@ -287,6 +288,7 @@ private fun <T> SearchSheet(label: String, options: List<Option<T>>, selected: T
     var query by rememberSaveable { mutableStateOf("") }
     val found = remember(options, query) { if (query.isBlank()) options else options.filter { it.label.contains(query.trim(), ignoreCase = true) } }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        ReportBackGestures()
         Column(Modifier.fillMaxHeight(0.85f).imePadding()) {
             Text(label, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = Dimens.sideInset))
             LedgerTextField(

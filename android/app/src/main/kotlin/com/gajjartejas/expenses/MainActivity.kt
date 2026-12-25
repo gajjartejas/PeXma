@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gajjartejas.expenses.core.time.DateRange
+import com.gajjartejas.expenses.core.ui.reportBackGestures
 import com.gajjartejas.expenses.core.ui.theme.ExpensesTheme
 import com.gajjartejas.expenses.data.ExampleLedger
 import com.gajjartejas.expenses.navigation.ExpensesNavigation
@@ -29,6 +30,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        window.reportBackGestures()
     }
 
     override fun onStart() {
