@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccountBalanceWallet
 import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Edit
@@ -75,6 +76,7 @@ import com.gajjartejas.expenses.feature.common.rememberSubmitter
 import com.gajjartejas.expenses.feature.common.returnAddedAccount
 import com.gajjartejas.expenses.navigation.AccountDetailsRoute
 import com.gajjartejas.expenses.navigation.AddSourceRoute
+import com.gajjartejas.expenses.navigation.AttachmentsRoute
 import com.gajjartejas.expenses.navigation.EditSourceRoute
 import com.gajjartejas.expenses.navigation.ExpenseDetailsRoute
 import com.gajjartejas.expenses.navigation.PayCardRoute
@@ -355,6 +357,7 @@ fun AccountDetailsScreen(nav: NavController, sourceId: String) {
                     if (usable && source.isLiability) add(ChipAction("Pay card", Icons.Outlined.CreditCard) { nav.navigate(PayCardRoute(source.id)) })
                     if (usable && !source.isLiability) add(ChipAction("Transfer", Icons.Outlined.SwapHoriz) { nav.navigate(TransferRoute(source.id)) })
                     add(ChipAction("Balance snapshots", Icons.Outlined.History) { nav.navigate(SnapshotsRoute(source.id)) })
+                    add(ChipAction("Attachments", Icons.Outlined.AttachFile) { nav.navigate(AttachmentsRoute("SOURCE", source.id)) })
                     add(ChipAction("Edit", Icons.Outlined.Edit) { nav.navigate(EditSourceRoute(source.id)) })
                 },
                 Modifier.padding(top = 4.dp),

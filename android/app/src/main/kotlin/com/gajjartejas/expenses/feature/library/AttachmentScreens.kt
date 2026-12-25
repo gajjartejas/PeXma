@@ -70,6 +70,7 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.LongGroup
 import com.gajjartejas.expenses.core.ui.components.Option
 import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
@@ -244,27 +245,24 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
         groups.forEach { section ->
             if (section.title != null) item(key = "h-${section.title}") { SectionHeader(section.title) }
             item(key = "g-${section.title}") {
-                RowGroup {
-                    section.entries.forEachIndexed { i, entry ->
-                        if (i > 0) GroupDivider()
-                        val r = entry.record
-                        MediaRow(
-                            title = r.fileName,
-                            subtitle = listOf(entry.label, if (entry.label == r.type.label) null else r.type.label, formatSize(r.sizeBytes))
-                                .filterNotNull().joinToString(" · "),
-                            leading = { AttachmentThumb(r) },
-                            trailing = if (entry.removable) ({
-                                IconButton(onClick = { pendingRemove = entry }) {
-                                    Icon(Icons.Outlined.LinkOff, contentDescription = "Remove ${r.fileName}")
-                                }
-                            }) else null,
-                            onClick = { nav.navigate(ReceiptPreviewRoute(r.id)) },
-                        )
-                    }
+                LongGroup(section.entries) { entry ->
+                    val r = entry.record
+                    MediaRow(
+                        title = r.fileName,
+                        subtitle = listOf(entry.label, if (entry.label == r.type.label) null else r.type.label, formatSize(r.sizeBytes))
+                            .filterNotNull().joinToString(" · "),
+                        leading = { AttachmentThumb(r) },
+                        trailing = if (entry.removable) ({
+                            IconButton(onClick = { pendingRemove = entry }) {
+                                Icon(Icons.Outlined.LinkOff, contentDescription = "Remove ${r.fileName}")
+                            }
+                        }) else null,
+                        onClick = { nav.navigate(ReceiptPreviewRoute(r.id)) },
+                    )
                 }
             }
         }
-        if (count > 0) {
+        if (groups.any { group -> group.entries.any { it.removable } }) {
             item(key = "note") {
                 InfoBanner(
                     "Removing unlinks a file from its expense or item. Receipts on payments stay with the transaction. Every change is kept in audit history.",
