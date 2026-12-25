@@ -38,6 +38,7 @@ import com.gajjartejas.expenses.core.ui.components.ChoiceChips
 import com.gajjartejas.expenses.core.ui.components.EmptyState
 import com.gajjartejas.expenses.core.ui.components.ErrorBanner
 import com.gajjartejas.expenses.core.ui.components.GroupDivider
+import com.gajjartejas.expenses.core.ui.components.BackButton
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
@@ -163,7 +164,7 @@ fun DateRangeScreen(nav: NavController) {
         topBar = {
             TopAppBar(
                 title = { Text("Date range") },
-                navigationIcon = { IconButton(onClick = { nav.popBackStack() }) { Icon(Icons.Outlined.Close, contentDescription = "Close") } },
+                navigationIcon = { BackButton({ nav.popBackStack() }, Icons.Outlined.Close, "Close") },
                 actions = {
                     TextButton(onClick = {
                         val now = LedgerDates.localDate(container.clock.now(), container.settings.settings.value.zone)

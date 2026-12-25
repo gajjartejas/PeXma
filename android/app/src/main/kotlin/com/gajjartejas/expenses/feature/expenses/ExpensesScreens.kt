@@ -50,6 +50,7 @@ import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.money.SignStyle
 import com.gajjartejas.expenses.core.time.DateRange
 import com.gajjartejas.expenses.core.time.LedgerDates
+import com.gajjartejas.expenses.core.ui.components.BackButton
 import com.gajjartejas.expenses.core.ui.components.AddButton
 import com.gajjartejas.expenses.core.ui.components.BottomActionBar
 import com.gajjartejas.expenses.core.ui.components.ChoiceChips
@@ -225,7 +226,7 @@ fun SearchScreen(nav: NavController) {
                         modifier = Modifier.fillMaxWidth().padding(end = 12.dp).focusRequester(focus),
                     )
                 },
-                navigationIcon = { com.gajjartejas.expenses.core.ui.components.BackButton { nav.popBackStack() } },
+                navigationIcon = { BackButton({ nav.popBackStack() }) },
             )
         },
     ) { padding ->

@@ -76,6 +76,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.gajjartejas.expenses.core.ui.theme.Dimens
 import com.gajjartejas.expenses.core.ui.theme.LedgerTheme
 
@@ -195,9 +197,11 @@ fun FormScaffold(
     }
 }
 
+/** Works while its screen is in front. A second tap during the way back would skip a screen, or leave none at all. */
 @Composable
-fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back") }
+fun BackButton(onBack: () -> Unit, icon: ImageVector = Icons.AutoMirrored.Outlined.ArrowBack, description: String = "Back") {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    IconButton(onClick = { if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onBack() }) { Icon(icon, contentDescription = description) }
 }
 
 @Composable

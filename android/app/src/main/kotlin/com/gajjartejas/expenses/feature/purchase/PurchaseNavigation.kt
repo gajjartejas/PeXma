@@ -9,7 +9,6 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.navigation
 import androidx.navigation.toRoute
 import com.gajjartejas.expenses.LocalAppContainer
@@ -24,6 +23,7 @@ import com.gajjartejas.expenses.navigation.EditDraftItemRoute
 import com.gajjartejas.expenses.navigation.ExpenseDetailsRoute
 import com.gajjartejas.expenses.navigation.ExpenseItemsRoute
 import com.gajjartejas.expenses.navigation.ItemCatalogRoute
+import com.gajjartejas.expenses.navigation.screen
 
 /** The draft ViewModel lives on the AddExpenseGraph entry, so all six steps share one unsaved purchase. */
 @Composable
@@ -39,9 +39,9 @@ private fun NavBackStackEntry.draftViewModel(nav: NavController): AddExpenseView
 
 fun NavGraphBuilder.registerPurchaseScreens(nav: NavController) {
     navigation<AddExpenseGraph>(startDestination = AddExpenseFormRoute) {
-        composable<AddExpenseFormRoute> { AddExpenseFormScreen(nav, it.draftViewModel(nav)) }
-        composable<ExpenseItemsRoute> { ExpenseItemsScreen(nav, it.draftViewModel(nav)) }
-        composable<ChooseItemRoute> { entry ->
+        screen<AddExpenseFormRoute> { AddExpenseFormScreen(nav, it.draftViewModel(nav)) }
+        screen<ExpenseItemsRoute> { ExpenseItemsScreen(nav, it.draftViewModel(nav)) }
+        screen<ChooseItemRoute> { entry ->
             val vm = entry.draftViewModel(nav)
             ChooseItemScreen(
                 nav = nav, vm = vm,
@@ -52,15 +52,15 @@ fun NavGraphBuilder.registerPurchaseScreens(nav: NavController) {
                 onCreate = { nav.navigate(EditDraftItemRoute(index = -1)) },
             )
         }
-        composable<DraftItemRoute> { entry -> DraftItemScreen(nav, entry.draftViewModel(nav), entry.toRoute<DraftItemRoute>().index) }
-        composable<EditDraftItemRoute> { entry ->
+        screen<DraftItemRoute> { entry -> DraftItemScreen(nav, entry.draftViewModel(nav), entry.toRoute<DraftItemRoute>().index) }
+        screen<EditDraftItemRoute> { entry ->
             val route = entry.toRoute<EditDraftItemRoute>()
             EditDraftItemScreen(nav, entry.draftViewModel(nav), route.index, route.catalogItemId)
         }
-        composable<ConfirmExpenseRoute> { ConfirmExpenseScreen(nav, it.draftViewModel(nav)) }
+        screen<ConfirmExpenseRoute> { ConfirmExpenseScreen(nav, it.draftViewModel(nav)) }
     }
-    composable<ExpenseDetailsRoute> { ExpenseDetailsScreen(nav, it.toRoute<ExpenseDetailsRoute>().expenseId) }
-    composable<ItemCatalogRoute> { ItemCatalogScreen(nav) }
-    composable<CatalogItemRoute> { CatalogItemScreen(nav, it.toRoute<CatalogItemRoute>().itemId) }
-    composable<EditCatalogItemRoute> { EditCatalogItemScreen(nav, it.toRoute<EditCatalogItemRoute>().itemId) }
+    screen<ExpenseDetailsRoute> { ExpenseDetailsScreen(nav, it.toRoute<ExpenseDetailsRoute>().expenseId) }
+    screen<ItemCatalogRoute> { ItemCatalogScreen(nav) }
+    screen<CatalogItemRoute> { CatalogItemScreen(nav, it.toRoute<CatalogItemRoute>().itemId) }
+    screen<EditCatalogItemRoute> { EditCatalogItemScreen(nav, it.toRoute<EditCatalogItemRoute>().itemId) }
 }

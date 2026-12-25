@@ -8,25 +8,21 @@ import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hasRoute
-import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.gajjartejas.expenses.feature.library.RestoreNotice
 import kotlin.reflect.KClass
@@ -41,13 +37,28 @@ enum class TopLevel(val label: String, val icon: ImageVector, val route: Any, va
 
 @Composable
 fun ExpensesNavigation(nav: NavHostController = rememberNavController()) {
-    val entry by nav.currentBackStackEntryAsState()
-    val destination = entry?.destination
-    val current = TopLevel.entries.firstOrNull { tab -> destination?.hierarchy?.any { it.hasRoute(tab.routeClass) } == true }
-    val adaptive = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo())
+    Surface(color = MaterialTheme.colorScheme.background) {
+        NavHost(
+            navController = nav,
+            startDestination = HomeRoute,
+            enterTransition = ScreenMotion.enter,
+            exitTransition = ScreenMotion.exit,
+            popEnterTransition = ScreenMotion.popEnter,
+            popExitTransition = ScreenMotion.popExit,
+            predictivePopEnterTransition = ScreenMotion.gestureEnter,
+            predictivePopExitTransition = ScreenMotion.gestureExit,
+        ) {
+            appGraph(nav)
+        }
+    }
+    RestoreNotice()
+}
 
+/** A tab with the navigation bar, or with a rail on a wide screen. */
+@Composable
+internal fun TabScaffold(nav: NavController, current: TopLevel, content: @Composable () -> Unit) {
     NavigationSuiteScaffold(
-        layoutType = if (current != null) adaptive else NavigationSuiteType.None,
+        layoutType = NavigationSuiteScaffoldDefaults.calculateFromAdaptiveInfo(currentWindowAdaptiveInfo()),
         navigationSuiteItems = {
             TopLevel.entries.forEach { tab ->
                 item(
@@ -59,12 +70,8 @@ fun ExpensesNavigation(nav: NavHostController = rememberNavController()) {
             }
         },
         containerColor = MaterialTheme.colorScheme.background,
-    ) {
-        NavHost(navController = nav, startDestination = HomeRoute) {
-            appGraph(nav)
-        }
-    }
-    RestoreNotice()
+        content = content,
+    )
 }
 
 /** Five labels share the bar's width, so their text grows only slightly; at full size they would break mid-word. */
