@@ -10,6 +10,7 @@
     "build": "tsc -p tsconfig.build.json && node scripts/copy-public.mjs",
     "dev": "NODE_ENV=development tsx watch src/main.ts",
     "start": "node dist/main.js",
+    "local": "npm run -s build && HOST=127.0.0.1 PORT=8090 PUBLIC_URL=http://localhost:8090 DATA_DIR=\"$HOME/expenses-web-data\" node dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src test",
     "test": "vitest run"

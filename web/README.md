@@ -75,13 +75,19 @@ Bills that were paid regularly are found by themselves, also when the amount dif
 
 **Undo.** **More → AI agents → Imported files** takes back a single file. Payments that something else also shows stay. Nothing is ever deleted: a cancelled entry stays in the history and counts nowhere.
 
-**Try it on your own computer first.** The web app also runs without a domain. Then the assistant must run on the same computer:
+**Try it on your own computer first.** The web app also runs without a domain or Docker, on a Mac or Linux computer with Node 22 or newer. The assistant must run on the same computer, and no other device can reach the app. In the `web` folder:
 
 ```bash
-SITE_ADDRESS=:80 PUBLIC_URL=http://localhost:8080 HTTP_PORT=8080 DOMAIN=localhost docker compose up -d --build
+npm ci
 ```
 
-Open `http://localhost:8080` and connect the assistant to `http://localhost:8080/mcp`. To move the result, use **Export** and restore the file on the phone, or download a backup and restore it on your server.
+```bash
+npm run local
+```
+
+It prints a setup code. Open `http://localhost:8090/setup`, enter the code and choose a password. Then connect the assistant to `http://localhost:8090/mcp`. The data is in the `expenses-web-data` folder in your home folder. Press Ctrl+C to stop the app, and use `npm run local` to start it again.
+
+To move the result, use **Export** and restore the file on the phone, which replaces what the phone has. Or download a backup and restore it on your server.
 
 ## Look after it
 

@@ -5,6 +5,8 @@ import { isZone } from './time.js';
 const schema = z.object({
   NODE_ENV: z.enum(['production', 'development', 'test']).default('production'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
+  /** Where to listen. 127.0.0.1 keeps other devices out. Left out, all of them may ask. */
+  HOST: z.string().min(1).optional(),
   DATA_DIR: z.string().default('data'),
   MIGRATIONS_DIR: z.string().default('../database'),
   /** The public address, e.g. https://expenses.example.com. Requests from any other site are refused. */
@@ -19,6 +21,7 @@ const schema = z.object({
 export interface Config {
   readonly production: boolean;
   readonly port: number;
+  readonly host: string | null;
   readonly dataDir: string;
   readonly migrationsDir: string;
   readonly origin: string;
@@ -38,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     production: value.NODE_ENV === 'production',
     port: value.PORT,
+    host: value.HOST ?? null,
     dataDir: resolve(value.DATA_DIR),
     migrationsDir: resolve(value.MIGRATIONS_DIR),
     origin: url.origin,
