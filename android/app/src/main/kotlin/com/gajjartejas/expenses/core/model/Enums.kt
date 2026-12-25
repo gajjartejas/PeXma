@@ -40,6 +40,26 @@ enum class AttachmentType(val label: String) {
     }
 }
 
+/** What a document is, as opposed to the type of its file. Matches DOCUMENT_TAG in web/src/db/model.ts. */
+enum class DocumentTag(val label: String) {
+    PRODUCT("Product photo"), BILL("Bill or receipt"), INVOICE("Invoice"), PRODUCT_PAGE("Product page"),
+    ORDER("Order confirmation"), PAYMENT("Payment proof"), WARRANTY("Warranty"), MANUAL("Manual"),
+    RETURN("Return or refund"), STATEMENT("Statement"), OTHER("Other document");
+
+    companion object {
+        /** Null when nobody has said, or for a tag that only a newer version knows. */
+        fun of(stored: String?): DocumentTag? = entries.firstOrNull { it.name == stored }
+
+        private val WORDS = listOf(
+            "invoice" to INVOICE, "receipt|bill" to BILL, "statement" to STATEMENT, "warranty|guarantee" to WARRANTY,
+            "manual|guide" to MANUAL, "return|refund" to RETURN, "order" to ORDER, "product" to PRODUCT_PAGE,
+        ).map { (words, tag) -> Regex("(?<![a-z])($words)s?(?![a-z])") to tag }
+
+        /** What the file's name suggests, to save a tap. */
+        fun guess(fileName: String): DocumentTag? = WORDS.firstOrNull { (words, _) -> words.containsMatchIn(fileName.lowercase()) }?.second
+    }
+}
+
 enum class PaymentSourceType(val label: String, val pluralLabel: String) {
     BANK_ACCOUNT("Bank account", "Bank accounts"),
     CREDIT_CARD("Credit card", "Credit cards"),

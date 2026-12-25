@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseLine
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
@@ -77,6 +78,7 @@ import com.gajjartejas.expenses.feature.common.RecordBadge
 import com.gajjartejas.expenses.feature.common.rememberEngine
 import com.gajjartejas.expenses.feature.common.rememberReport
 import com.gajjartejas.expenses.feature.common.rememberSubmitter
+import com.gajjartejas.expenses.feature.library.DocumentTagDialog
 import com.gajjartejas.expenses.feature.library.formatSize
 import com.gajjartejas.expenses.feature.library.importFile
 import com.gajjartejas.expenses.navigation.AddExpenseGraph
@@ -457,8 +459,10 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
     val engine = rememberEngine()
     val s by vm.state.collectAsStateWithLifecycle()
     val submitter = rememberSubmitter()
+    var tagging by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) submitter.run({ importFile(uri) }, vm::addReceipt) // Saving waits until a large file is copied.
+        // Saving waits until a large file is copied.
+        if (uri != null) submitter.run({ importFile(uri) }) { vm.addReceipt(it); tagging = it.id }
     }
     if (engine == null) { Loading(); return }
     val snapshot = engine.snapshot
@@ -546,8 +550,9 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
                     s.receipts.forEachIndexed { i, r ->
                         if (i > 0) GroupDivider()
                         LedgerRow(
-                            title = r.fileName, subtitle = "${com.gajjartejas.expenses.core.model.AttachmentType.valueOf(r.type).label} · ${formatSize(r.sizeBytes)}",
+                            title = r.fileName, subtitle = "${r.label} · ${formatSize(r.sizeBytes)}",
                             icon = Icons.Outlined.AttachFile,
+                            onClick = { tagging = r.id },
                             trailing = { IconButton(onClick = { vm.removeReceipt(r.id) }) { Icon(Icons.Outlined.Close, "Remove ${r.fileName}") } },
                         )
                     }
@@ -557,6 +562,14 @@ fun ConfirmExpenseScreen(nav: NavController, vm: AddExpenseViewModel) {
         item {
             SecondaryButton("Add receipt", enabled = !submitter.busy, onClick = { picker.launch(arrayOf("*/*")) }, icon = Icons.Outlined.AttachFile)
         }
+    }
+
+    s.receipts.firstOrNull { it.id == tagging }?.let { file ->
+        DocumentTagDialog(
+            file.fileName, DocumentTag.of(file.tag),
+            onPick = { vm.tagReceipt(file.id, it); tagging = null },
+            onDismiss = { tagging = null },
+        )
     }
 }
 

@@ -88,7 +88,7 @@ const ARCHIVE_ENTITY: Readonly<Record<Archivable, string>> = {
 };
 
 export type AttachmentOwner = { readonly kind: 'EXPENSE' | 'ITEM' | 'TRANSACTION' | 'SOURCE'; readonly id: string };
-const OWNER = {
+export const OWNER = {
   EXPENSE: { table: 'expense_attachment', column: 'expense_id', entity: M.ENTITY.expense },
   ITEM: { table: 'item_attachment', column: 'item_id', entity: M.ENTITY.item },
   TRANSACTION: { table: 'financial_transaction_attachment', column: 'financial_transaction_id', entity: M.ENTITY.transaction },
@@ -661,6 +661,7 @@ export abstract class RecordsWriter extends WriterBase {
       checksum: file.checksum,
       thumbnail_path: null,
       description: null,
+      tag: file.tag,
       created_at: at,
       updated_at: at,
     });
@@ -682,6 +683,16 @@ export abstract class RecordsWriter extends WriterBase {
       this.insertAttachment(file, at);
       this.join(owner, file.id, at);
       this.audit(OWNER[owner.kind].entity, owner.id, 'UPDATED', { next: { attachmentAdded: file.fileName } });
+    });
+  }
+
+  /** Says what a document is. */
+  tagAttachment(id: string, tag: M.DocumentTag | null): void {
+    this.write(() => {
+      const existing = this.find<M.AttachmentRow>('attachment', id) ?? this.fail('That file no longer exists');
+      if (existing.tag === tag) return;
+      this.sql.update('attachment', id, { tag, updated_at: this.clock() });
+      this.audit(M.ENTITY.attachment, id, 'UPDATED', { previous: { tag: existing.tag }, next: { tag } });
     });
   }
 

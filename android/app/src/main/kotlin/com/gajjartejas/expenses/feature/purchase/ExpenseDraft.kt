@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.gajjartejas.expenses.AppContainer
 import com.gajjartejas.expenses.core.model.AttachmentType
 import com.gajjartejas.expenses.core.model.Classification
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
 import com.gajjartejas.expenses.core.model.ExpensePredictability
@@ -45,11 +46,16 @@ data class SavedAttachment(
     val sizeBytes: Long,
     val checksum: String?,
     val thumbnailPath: String?,
+    val tag: String? = null,
 ) {
-    fun toDraft() = DraftAttachment(id, fileName, localPath, mimeType, AttachmentType.valueOf(type), sizeBytes, checksum, thumbnailPath)
+    val label: String get() = DocumentTag.of(tag)?.label ?: AttachmentType.valueOf(type).label
+
+    fun toDraft() = DraftAttachment(
+        id, fileName, localPath, mimeType, AttachmentType.valueOf(type), sizeBytes, checksum, thumbnailPath, tag = DocumentTag.of(tag),
+    )
 
     companion object {
-        fun of(d: DraftAttachment) = SavedAttachment(d.id, d.fileName, d.localPath, d.mimeType, d.type.name, d.sizeBytes, d.checksum, d.thumbnailPath)
+        fun of(d: DraftAttachment) = SavedAttachment(d.id, d.fileName, d.localPath, d.mimeType, d.type.name, d.sizeBytes, d.checksum, d.thumbnailPath, d.tag?.name)
     }
 }
 
@@ -250,6 +256,9 @@ class AddExpenseViewModel(
     }
 
     fun addReceipt(attachment: DraftAttachment) = update { it.copy(receipts = it.receipts + SavedAttachment.of(attachment)) }
+
+    fun tagReceipt(id: String, tag: DocumentTag?) =
+        update { s -> s.copy(receipts = s.receipts.map { if (it.id == id) it.copy(tag = tag?.name) else it }) }
 
     fun removeReceipt(id: String) {
         val removed = _state.value.receipts.filter { it.id == id }

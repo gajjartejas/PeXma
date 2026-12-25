@@ -103,6 +103,7 @@ describe('the ZIP', () => {
       type,
       sizeBytes: content.length,
       checksum,
+      tag: null,
     };
   }
 
@@ -191,7 +192,7 @@ describe('the ZIP', () => {
   it('holds everything', async () => {
     const { folder, manifest, name } = await download('/export/download?period=all&documents=1');
     expect(name).toMatch(/^expenses-everything-\d{4}-\d{2}-\d{2}\.zip$/);
-    expect(manifest).toMatchObject({ format: 'expenses-export', version: 1, madeBy: 'web', ledgerVersion: 4, period: null });
+    expect(manifest).toMatchObject({ format: 'expenses-export', version: 1, madeBy: 'web', ledgerVersion: 5, period: null });
     expect(manifest).toMatchObject({ transactions: 4, currency: 'INR', timeZone: 'Asia/Kolkata', missingFiles: [] });
     expect(readdirSync(join(folder, 'Documents')).sort()).toEqual([
       '2026-09-10 SEPTEMBER-SECRET - secret.png',

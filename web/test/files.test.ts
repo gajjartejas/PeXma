@@ -1,7 +1,8 @@
-import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { guessTag } from '../src/db/model.js';
 import { type Browser, formFields, TestServer } from './server.js';
 
 /** Stands in for libheif's program: "photo" becomes two pictures, as for a file that holds several, and anything else fails. */
@@ -19,12 +20,19 @@ const signedIn = async (server: TestServer): Promise<Browser> => {
 };
 
 /** Adds an expense with one file. */
-const upload = async (web: Browser, name: string, type: string, content: string): Promise<void> => {
+const upload = async (
+  web: Browser,
+  name: string,
+  type: string,
+  content: string,
+  fields: Record<string, string> = {},
+): Promise<void> => {
   const page = await web.get('/expenses/new');
   const form = new FormData();
   for (const [key, value] of Object.entries(formFields(page.body, '/expenses/new'))) form.set(key, value[0] ?? '');
   form.set('amount', '10');
   form.set('title', name);
+  for (const [key, value] of Object.entries(fields)) form.set(key, value);
   form.append('files', new Blob([content], { type }), name);
   const saved = await web.request('/expenses/new', { method: 'POST', body: form });
   expect(saved.status).toBe(303);
@@ -99,6 +107,24 @@ describe('files of every type', () => {
       expect((await web.get(`/attachments/${id}`)).body).toContain('No preview for this type');
       expect((await web.get(`/attachments/${id}/file`)).headers.get('content-type')).toBe('application/octet-stream');
     }
+  });
+
+  it('says what a document is, from its name or as chosen', async () => {
+    await upload(web, 'Invoice 402-1.pdf', 'application/pdf', '%PDF-');
+    await upload(web, 'scan.pdf', 'application/pdf', '%PDF-', { tag: 'PRODUCT_PAGE' });
+    expect([file('Invoice 402-1.pdf').tag, file('scan.pdf').tag]).toEqual(['INVOICE', 'PRODUCT_PAGE']);
+    const { id } = file('scan.pdf');
+    expect((await web.get(`/attachments/${id}`)).body).toContain('Product page');
+    await web.save(`/attachments/${id}`, { tag: 'WARRANTY' }, `/attachments/${id}/tag`);
+    expect(file('scan.pdf').tag).toBe('WARRANTY');
+    await web.save(`/attachments/${id}`, { tag: '' }, `/attachments/${id}/tag`);
+    expect(file('scan.pdf').tag).toBeNull();
+    expect((await web.submit(`/attachments/${id}`, { tag: 'NONSENSE' }, `/attachments/${id}/tag`)).status).toBe(422);
+  });
+
+  it('guesses from the same names as the phone app', () => {
+    const names = JSON.parse(readFileSync('../shared/document-names.json', 'utf8')) as [string, string | null][];
+    for (const [name, tag] of names) expect([name, guessTag(name)]).toEqual([name, tag]);
   });
 
   it('offers a HEIC photo only as a download where the converter is missing', async () => {

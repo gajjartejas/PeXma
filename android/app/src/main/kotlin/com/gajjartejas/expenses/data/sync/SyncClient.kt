@@ -155,7 +155,7 @@ class SyncServer(private val address: String, private val token: String?) {
     }
 
     companion object {
-        const val PROTOCOL = 2
+        const val PROTOCOL = 3
         private const val WORTH_COMPRESSING = 2_000
 
         /**

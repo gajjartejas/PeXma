@@ -21,6 +21,20 @@ export const ATTACHMENT_TYPE = labels({
   SPREADSHEET: 'Spreadsheet',
   OTHER: 'Other',
 });
+/** What a document is, as opposed to the type of its file. Matches DocumentTag in Enums.kt. */
+export const DOCUMENT_TAG = labels({
+  PRODUCT: 'Product photo',
+  BILL: 'Bill or receipt',
+  INVOICE: 'Invoice',
+  PRODUCT_PAGE: 'Product page',
+  ORDER: 'Order confirmation',
+  PAYMENT: 'Payment proof',
+  WARRANTY: 'Warranty',
+  MANUAL: 'Manual',
+  RETURN: 'Return or refund',
+  STATEMENT: 'Statement',
+  OTHER: 'Other document',
+});
 export const SOURCE_TYPE = labels({
   CREDIT_CARD: 'Credit card',
   BANK_ACCOUNT: 'Bank account',
@@ -137,6 +151,7 @@ export type Frequency = keyof typeof FREQUENCY;
 export type Predictability = keyof typeof PREDICTABILITY;
 export type Necessity = keyof typeof NECESSITY;
 export type AttachmentType = keyof typeof ATTACHMENT_TYPE;
+export type DocumentTag = keyof typeof DOCUMENT_TAG;
 export type SourceType = keyof typeof SOURCE_TYPE;
 export type SourceStatus = keyof typeof SOURCE_STATUS;
 export type MethodType = keyof typeof METHOD_TYPE;
@@ -353,6 +368,8 @@ export interface AttachmentRow extends Timestamps {
   checksum: string | null;
   thumbnail_path: string | null;
   description: string | null;
+  /** One of DOCUMENT_TAG, or a name that only a newer app knows. */
+  tag: string | null;
 }
 export interface AuditRow extends Timestamps {
   id: string;
@@ -399,3 +416,25 @@ export interface Source extends SourceRow {
   readonly balance: number;
   readonly attachmentIds: readonly string[];
 }
+
+const TAG_WORDS: readonly (readonly [RegExp, DocumentTag])[] = (
+  [
+    ['invoice', 'INVOICE'],
+    ['receipt|bill', 'BILL'],
+    ['statement', 'STATEMENT'],
+    ['warranty|guarantee', 'WARRANTY'],
+    ['manual|guide', 'MANUAL'],
+    ['return|refund', 'RETURN'],
+    ['order', 'ORDER'],
+    ['product', 'PRODUCT_PAGE'],
+  ] as const
+).map(([words, tag]) => [new RegExp(`(?<![a-z])(${words})s?(?![a-z])`), tag]);
+
+/** What the file's name suggests. */
+export const guessTag = (fileName: string): DocumentTag | null =>
+  TAG_WORDS.find(([words]) => words.test(fileName.toLowerCase()))?.[1] ?? null;
+
+export const isTag = (text: string | null): text is DocumentTag => text !== null && Object.hasOwn(DOCUMENT_TAG, text);
+/** What a document is, or else the type of its file. */
+export const documentLabel = (file: Pick<AttachmentRow, 'tag' | 'type'>): string =>
+  isTag(file.tag) ? DOCUMENT_TAG[file.tag] : ATTACHMENT_TYPE[file.type];

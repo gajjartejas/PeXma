@@ -1,5 +1,7 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
+import { ImportFiles } from './agent/files.js';
+import { Importer } from './agent/importer.js';
 import { AuthStore } from './auth/store.js';
 import { type Config, paths } from './config.js';
 import { migrate, Sql } from './db/sql.js';
@@ -19,6 +21,9 @@ export class Context {
   readonly auth: AuthStore;
   readonly files: FileStore;
   readonly photos: PhotoConverter;
+  /** What AI agents imported, and from which files. */
+  readonly imports: ImportFiles;
+  readonly importer: Importer;
   private readonly cache: SnapshotCache;
 
   constructor(readonly config: Config) {
@@ -33,8 +38,10 @@ export class Context {
     this.writer = new LedgerWriter(this.sql);
     this.auth = new AuthStore(this.paths.server);
     this.files = new FileStore(this.paths.files);
+    this.imports = new ImportFiles(this.paths.imports);
     this.photos = new PhotoConverter(config.heifDec, this.paths.temp);
     this.cache = new SnapshotCache(this.sql);
+    this.importer = new Importer(this);
   }
 
   /** The current reports, reused until a record changes. */
@@ -54,5 +61,6 @@ export class Context {
   close(): void {
     this.sql.close();
     this.auth.close();
+    this.imports.close();
   }
 }

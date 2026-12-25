@@ -65,6 +65,7 @@ ${ui.section('Records')}${ui.group(
   ui.row({ title: 'Audit history', sub: 'Every recorded change', icon: 'history', href: '/history' }),
 )}
 ${ui.section('App')}${ui.group(
+  ui.row({ title: 'AI agents', sub: 'Let Claude enter statements, orders and receipts', icon: 'phone', href: '/agents' }),
   ui.row({ title: 'Export', sub: 'Spreadsheets, documents and database in one file', icon: 'download', href: '/export' }),
   ui.row({ title: 'Settings', sub: 'Theme, currency, phones, backup and password', icon: 'settings', href: '/settings' }),
 )}
@@ -144,7 +145,7 @@ ${ui.section('Password')}${ui.link('/settings/password', 'Change password')}`,
     render: (view, _model, v) =>
       page(view, {
         title: 'Change password',
-        context: 'Signs out every browser. Phones stay connected; remove them in Settings.',
+        context: 'Signs out every browser. Phones and AI agents stay connected until you remove them.',
         back: '/settings',
         body: form(
           view,

@@ -265,7 +265,11 @@ data class AttachmentRecord(
     val thumbnailPath: String?,
     val description: String?,
     val createdAt: Instant,
-)
+    val tag: DocumentTag? = null,
+) {
+    /** What it is, or else the type of the file. */
+    val label: String get() = tag?.label ?: type.label
+}
 
 data class AuditEntry(
     val id: String,

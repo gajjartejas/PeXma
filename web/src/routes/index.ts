@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { Web } from '../web/http.js';
 import { accountRoutes } from './accounts.js';
+import { agentPages } from './agents.js';
 import { attachmentRoutes } from './attachments.js';
 import { expenseRoutes } from './expenses.js';
 import { exportRoutes } from './export.js';
@@ -26,6 +27,7 @@ export function pages(web: Web): Router {
   libraryRoutes(web, router);
   historyRoutes(web, router);
   exportRoutes(web, router);
+  agentPages(web, router);
   settingsRoutes(web, router);
   return router;
 }

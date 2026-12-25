@@ -52,6 +52,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 export const paths = (config: Config) => ({
   ledger: join(config.dataDir, 'ledger.db'),
   server: join(config.dataDir, 'server.db'),
+  imports: join(config.dataDir, 'imports.db'),
   files: join(config.dataDir, 'attachments'),
   temp: join(config.dataDir, 'tmp'),
   backups: join(config.dataDir, 'backups'),

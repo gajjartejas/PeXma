@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AttachFile
@@ -25,6 +27,7 @@ import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -32,6 +35,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -49,12 +54,14 @@ import com.gajjartejas.expenses.LocalAppContainer
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.model.AttachmentRecord
 import com.gajjartejas.expenses.core.model.AttachmentType
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.TransactionType
 import com.gajjartejas.expenses.core.money.LineMath
 import com.gajjartejas.expenses.core.money.MoneyFormatter
 import com.gajjartejas.expenses.core.time.LedgerDates
 import com.gajjartejas.expenses.core.ui.LedgerIcons
 import com.gajjartejas.expenses.core.ui.components.AddButton
+import com.gajjartejas.expenses.core.ui.components.ChoiceChips
 import com.gajjartejas.expenses.core.ui.components.ConfirmDialog
 import com.gajjartejas.expenses.core.ui.components.DetailRow
 import com.gajjartejas.expenses.core.ui.components.EmptyState
@@ -63,6 +70,8 @@ import com.gajjartejas.expenses.core.ui.components.InfoBanner
 import com.gajjartejas.expenses.core.ui.components.LedgerRow
 import com.gajjartejas.expenses.core.ui.components.LedgerScaffold
 import com.gajjartejas.expenses.core.ui.components.Loading
+import com.gajjartejas.expenses.core.ui.components.Option
+import com.gajjartejas.expenses.core.ui.components.PickerField
 import com.gajjartejas.expenses.core.ui.components.PrimaryButton
 import com.gajjartejas.expenses.core.ui.components.RowGroup
 import com.gajjartejas.expenses.core.ui.components.SecondaryButton
@@ -109,15 +118,15 @@ private fun sections(snapshot: LedgerSnapshot, owner: AttachmentOwner): List<Att
     fun entries(o: AttachmentOwner, label: (AttachmentRecord) -> String) =
         snapshot.attachmentsFor(o).sortedBy { it.createdAt }.filter { seen.add(it.id) }.map { AttachmentEntry(it, o, label(it)) }
 
-    val direct = entries(owner) { it.type.label }
+    val direct = entries(owner) { it.label }
     if (owner.kind != AttachmentOwner.Kind.EXPENSE) return listOf(AttachmentSection(null, direct))
     val expense = snapshot.expenseById[owner.id] ?: return listOf(AttachmentSection(null, direct))
     val itemFiles = expense.lines.map { it.itemId }.distinct().flatMap { itemId ->
         val name = snapshot.itemById[itemId]?.name
-        entries(AttachmentOwner(AttachmentOwner.Kind.ITEM, itemId)) { listOfNotNull("Item photo", name).joinToString(" · ") }
+        entries(AttachmentOwner(AttachmentOwner.Kind.ITEM, itemId)) { listOfNotNull(it.tag?.label ?: "Item photo", name).joinToString(" · ") }
     }
     val receipts = snapshot.eventsByExpense[expense.id].orEmpty().flatMap { event ->
-        entries(AttachmentOwner(AttachmentOwner.Kind.TRANSACTION, event.id)) { "Receipt · ${event.type.label}" }
+        entries(AttachmentOwner(AttachmentOwner.Kind.TRANSACTION, event.id)) { "${it.tag?.label ?: "Receipt"} · ${event.type.label}" }
     }
     return listOf(
         AttachmentSection("On this expense", direct),
@@ -136,11 +145,28 @@ internal suspend fun AppContainer.importFile(uri: Uri): Result<DraftAttachment> 
 }
 
 /** Copies the picked file into app storage, then links it. The copy is deleted if the write fails. */
-private suspend fun AppContainer.addAttachment(owner: AttachmentOwner, uri: Uri): Result<Unit> {
-    val draft = importFile(uri).getOrElse { return Result.failure(it) }
+private suspend fun AppContainer.addAttachment(owner: AttachmentOwner, uri: Uri): Result<DraftAttachment> {
+    val file = importFile(uri).getOrElse { return Result.failure(it) }
+    val draft = if (owner.kind == AttachmentOwner.Kind.ITEM && file.type == AttachmentType.IMAGE && file.tag == null) file.copy(tag = DocumentTag.PRODUCT) else file
     val result = ledger.records { attach(owner, draft) }
     if (result.isFailure) files.discard(listOf(draft))
-    return result
+    return result.map { draft }
+}
+
+/** Asks what a file is. It is saved already, so closing this loses nothing. */
+@Composable
+internal fun DocumentTagDialog(fileName: String, current: DocumentTag?, onPick: (DocumentTag?) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("What is this file?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(fileName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                ChoiceChips(DocumentTag.entries, setOfNotNull(current), { it.label }, onPick)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(if (current == null) "Skip" else "Done") } },
+    )
 }
 
 /** 52 · Attachments: files linked to a record; for an expense also its item photos and payment receipts. */
@@ -150,12 +176,13 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
     val submitter = rememberSubmitter()
     var menuOpen by remember { mutableStateOf(false) }
     var pendingRemove by remember { mutableStateOf<AttachmentEntry?>(null) }
+    var added by remember { mutableStateOf<DraftAttachment?>(null) }
     val kind = AttachmentOwner.Kind.entries.firstOrNull { it.name == ownerKind }
     val owner = kind?.let { AttachmentOwner(it, ownerId) }
 
     fun add(uri: Uri) {
         val target = owner ?: return
-        submitter.run({ addAttachment(target, uri) }) { submitter.message("Attachment added") }
+        submitter.run({ addAttachment(target, uri) }) { added = it }
     }
     val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let(::add) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::add) }
@@ -247,6 +274,17 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
         }
     }
 
+    added?.let { file ->
+        DocumentTagDialog(
+            file.fileName, file.tag,
+            onPick = { tag ->
+                added = null
+                submitter.run({ ledger.records { tagAttachment(file.id, tag) } })
+            },
+            onDismiss = { added = null },
+        )
+    }
+
     pendingRemove?.let { entry ->
         val from = ownerName(snapshot, entry.owner) ?: "this record"
         ConfirmDialog(
@@ -261,6 +299,8 @@ fun AttachmentsScreen(nav: NavController, ownerKind: String, ownerId: String) {
         )
     }
 }
+
+private val TAGS = listOf(Option<DocumentTag?>(null, "Not set")) + DocumentTag.entries.map { Option<DocumentTag?>(it, it.label) }
 
 /** 53 · Receipt preview: the image or the PDF's first page, its file details and the linked records. */
 @Composable
@@ -287,7 +327,7 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
     LedgerScaffold(
         title = "Receipt preview",
         snackbar = submitter.snackbar,
-        context = "${record.fileName} · ${record.type.label}",
+        context = "${record.fileName} · ${record.label}",
         onBack = { nav.popBackStack() },
     ) {
         item(key = "preview") {
@@ -324,6 +364,12 @@ fun ReceiptPreviewScreen(nav: NavController, attachmentId: String) {
             }
         }
         item(key = "h-file") { SectionHeader("File") }
+        item(key = "tag") {
+            PickerField(
+                "What it is", TAGS, record.tag, { tag -> submitter.run({ ledger.records { tagAttachment(record.id, tag) } }) },
+                enabled = !submitter.busy,
+            )
+        }
         item(key = "file") {
             RowGroup {
                 DetailRow("File name", record.fileName)

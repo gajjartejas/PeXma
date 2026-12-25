@@ -1,5 +1,5 @@
 import type { Router } from 'express';
-import type * as M from '../db/model.js';
+import * as M from '../db/model.js';
 import { newId } from '../ledger/core.js';
 import type { PurchaseDraft, PurchaseLine } from '../ledger/writer.js';
 import { lineTotal, parseMoney, toInput } from '../money.js';
@@ -153,7 +153,7 @@ ${ui.select(v, 'category', 'Category', categoryOptions(engine), { hint: 'You can
 ${classificationFields(v)}${yesNo(v, 'subscription', 'Subscription')}
 ${ui.field(v, 'description', 'Description (optional)', { rows: 2 })}
 ${itemsSection(v, engine, currency)}
-${ui.section('Receipts (optional)')}${filesField()}
+${ui.section('Documents (optional)')}${filesField()}${tagField(v)}
 ${ui.actions(ui.submit(recurring ? 'Record payment' : 'Save expense'))}`,
                 { files: true },
               ),
@@ -175,36 +175,41 @@ ${ui.actions(ui.submit(recurring ? 'Record payment' : 'Save expense'))}`,
       });
       const category = fields.optional('category');
       const expenseId = fields.id();
-      await withFiles(context, uploads, (attachments) => {
-        const known = context.engine().data.expense.has(expenseId);
-        const merchant = readMerchant(fields);
-        const merchantName = merchant.newPlatform?.name ?? engine.data.platform.get(merchant.platformId ?? '')?.name;
-        const draft: PurchaseDraft = {
-          expenseId,
-          transactionId: fields.id('transactionId'),
-          title: fields.optional('title') ?? merchantName ?? fields.fail('title', 'Enter a title or choose a merchant'),
-          date: fields.date('date'),
-          amount: fields.money('amount', currency),
-          currency,
-          posting: readPosting(fields, engine),
-          sourceId: source.id,
-          methodId: fields.optional('methodId'),
-          billed: source.currency === currency ? null : fields.money('billed', source.currency),
-          ...merchant,
-          description: fields.optional('description'),
-          categoryIds: category === null ? [] : [category],
-          split: null,
-          classification: readClassification(fields),
-          isSubscription: readYesNo(fields, 'subscription'),
-          lines,
-          attachments,
-        };
-        context.sql.write(() => {
-          context.writer.postPurchase(draft);
-          // A form sent twice must not move the schedule twice.
-          if (recurring && !known) context.writer.advanceRecurring(recurring.id);
-        });
-      });
+      await withFiles(
+        context,
+        uploads,
+        (attachments) => {
+          const known = context.engine().data.expense.has(expenseId);
+          const merchant = readMerchant(fields);
+          const merchantName = merchant.newPlatform?.name ?? engine.data.platform.get(merchant.platformId ?? '')?.name;
+          const draft: PurchaseDraft = {
+            expenseId,
+            transactionId: fields.id('transactionId'),
+            title: fields.optional('title') ?? merchantName ?? fields.fail('title', 'Enter a title or choose a merchant'),
+            date: fields.date('date'),
+            amount: fields.money('amount', currency),
+            currency,
+            posting: readPosting(fields, engine),
+            sourceId: source.id,
+            methodId: fields.optional('methodId'),
+            billed: source.currency === currency ? null : fields.money('billed', source.currency),
+            ...merchant,
+            description: fields.optional('description'),
+            categoryIds: category === null ? [] : [category],
+            split: null,
+            classification: readClassification(fields),
+            isSubscription: readYesNo(fields, 'subscription'),
+            lines,
+            attachments,
+          };
+          context.sql.write(() => {
+            context.writer.postPurchase(draft);
+            // A form sent twice must not move the schedule twice.
+            if (recurring && !known) context.writer.advanceRecurring(recurring.id);
+          });
+        },
+        readTag(fields),
+      );
       return { to: `/expenses/${expenseId}`, flash: 'Expense saved' };
     },
   });
@@ -212,3 +217,8 @@ ${ui.actions(ui.submit(recurring ? 'Record payment' : 'Save expense'))}`,
 
 export const filesField = (label = 'Photos or files', required = false): Html =>
   html`<label class="f file"><span>${label}</span><input type="file" name="files" multiple${required && html` required`}><small>Up to 10 files of any type. Phones offer the camera here.</small></label>`;
+
+/** What the chosen files are. They can also be tagged one by one afterwards. */
+export const tagField = (v: Fields): Html =>
+  ui.select(v, 'tag', 'What they are', [['', 'Tell from the file name'], ...ui.optionsOf(M.DOCUMENT_TAG)]);
+export const readTag = (fields: Fields): M.DocumentTag | null => fields.optionalChoice('tag', M.DOCUMENT_TAG);

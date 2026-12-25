@@ -34,7 +34,7 @@ class ExportContents(val snapshot: LedgerSnapshot, val period: DateRange?, val z
     private val expenses: List<Expense> =
         if (period == null) snapshot.expenses else withOrigins.mapNotNull { it.expenseId }.distinct().mapNotNull { snapshot.expenseById[it] }
 
-    /** Every document in the export with its path in the ZIP, such as “Documents/2026-10-22 Amazon order - receipt.pdf”. */
+    /** Every document in the export with its path in the ZIP, such as “Documents/2026-10-22 Amazon order - Invoice - scan.pdf”. */
     val documents: Map<AttachmentRecord, String> by lazy {
         val items = if (period == null) snapshot.items else expenses.flatMap { it.lines }.map { it.itemId }.distinct().mapNotNull { snapshot.itemById[it] }
         val merchants = if (period == null) snapshot.platforms else expenses.mapNotNull { it.platformId }.distinct().mapNotNull { snapshot.platformById[it] }
@@ -67,7 +67,7 @@ class ExportContents(val snapshot: LedgerSnapshot, val period: DateRange?, val z
 
         val used = HashSet<String>()
         names.keys.mapNotNull { snapshot.attachmentById[it] }
-            .map { it to "Documents/${names.getValue(it.id).second}${clean(it.fileName, FILE_NAME, keepEnd = true)}" }
+            .map { it to "Documents/${names.getValue(it.id).second}${it.tag?.let { tag -> "${tag.label} - " }.orEmpty()}${clean(it.fileName, FILE_NAME, keepEnd = true)}" }
             .sortedWith(compareBy({ it.second }, { it.first.id }))
             .associateTo(LinkedHashMap()) { (record, path) ->
                 val dot = path.lastIndexOf('.').takeIf { it > path.lastIndexOf('/') } ?: path.length

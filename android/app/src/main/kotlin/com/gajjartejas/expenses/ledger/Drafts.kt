@@ -5,6 +5,7 @@ import com.gajjartejas.expenses.core.model.BudgetPeriod
 import com.gajjartejas.expenses.core.model.CategoryType
 import com.gajjartejas.expenses.core.model.Classification
 import com.gajjartejas.expenses.core.model.EntryDirection
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseStatus
 import com.gajjartejas.expenses.core.model.ItemCategoryType
@@ -50,6 +51,7 @@ data class DraftAttachment(
     val checksum: String?,
     val thumbnailPath: String?,
     val description: String? = null,
+    val tag: DocumentTag? = DocumentTag.guess(fileName),
 )
 
 /** An icon as a form leaves it. A new [picture] is stored with the record. */

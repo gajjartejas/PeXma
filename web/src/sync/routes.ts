@@ -16,7 +16,7 @@ import { sha256 } from './files.js';
 import { BadChange, type Change, isKind, type Kind, Replica } from './replica.js';
 
 /** Goes up when the records change shape, so that an app and a server of different versions do not mix them up. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 const PAGE = 1_000;
 const FILES_ASKED = 200;
 
@@ -198,7 +198,7 @@ export function syncRoutes(context: Context, limit: ReturnType<typeof loginLimit
   return router;
 }
 
-function sizeLimit(bytes: number): Transform {
+export function sizeLimit(bytes: number): Transform {
   let size = 0;
   return new Transform({
     transform(chunk: Buffer, _encoding, done) {

@@ -3,7 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json && node scripts/copy-public.mjs",
     "dev": "NODE_ENV=development tsx watch src/main.ts",
@@ -13,6 +15,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
     "better-sqlite3": "13.2.0",
     "express": "5.3.0",
     "express-rate-limit": "8.7.6",
@@ -22,6 +25,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
+    "@modelcontextprotocol/client": "2.6.0",
     "@types/better-sqlite3": "9.6.0",
     "@types/express": "5.0.6",
     "@types/multer": "^2.0.0",

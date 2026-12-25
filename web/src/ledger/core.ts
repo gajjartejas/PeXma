@@ -103,6 +103,7 @@ export interface NewAttachment {
   readonly type: M.AttachmentType;
   readonly sizeBytes: number;
   readonly checksum: string;
+  readonly tag: M.DocumentTag | null;
 }
 
 /** An icon as a form leaves it: a name or emoji, a picture that is stored already, or a new one. */

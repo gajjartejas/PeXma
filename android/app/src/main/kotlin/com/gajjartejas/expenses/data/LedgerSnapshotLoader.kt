@@ -17,6 +17,7 @@ import com.gajjartejas.expenses.core.model.Conversion
 import com.gajjartejas.expenses.core.model.Entry
 import com.gajjartejas.expenses.core.model.EntryDirection
 import com.gajjartejas.expenses.core.model.Expense
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseLine
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
@@ -315,6 +316,7 @@ class LedgerSnapshotLoader(private val db: LedgerDb, private val driver: SqlDriv
                     AttachmentRecord(
                         it.id, it.file_name, it.local_path, it.mime_type, AttachmentType.valueOf(it.type), it.size_bytes,
                         it.checksum, it.thumbnail_path, it.description, Iso.parseInstant(it.created_at),
+                        DocumentTag.of(it.tag),
                     )
                 }
             },

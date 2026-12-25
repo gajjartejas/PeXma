@@ -1,0 +1,14 @@
+[
+  ["Invoice_402-1234.pdf", "INVOICE"],
+  ["order-invoice.PDF", "INVOICE"],
+  ["Uber receipt 12 Oct.pdf", "BILL"],
+  ["electricity_bills.jpg", "BILL"],
+  ["HDFC Statement Oct 2026.pdf", "STATEMENT"],
+  ["warranty.mp4", "WARRANTY"],
+  ["User Manual.pdf", "MANUAL"],
+  ["Refund note.txt", "RETURN"],
+  ["Your Amazon order.eml", "ORDER"],
+  ["product page.html", "PRODUCT_PAGE"],
+  ["billing-address.txt", null],
+  ["IMG_2041.heic", null]
+]

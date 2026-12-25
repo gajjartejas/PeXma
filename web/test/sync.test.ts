@@ -328,6 +328,7 @@ describe('files', () => {
         type: 'IMAGE',
         sizeBytes: bytes.length,
         checksum: createHash('sha256').update(bytes).digest('hex'),
+        tag: null,
       },
     );
     const send = (body: Buffer, file = id) =>

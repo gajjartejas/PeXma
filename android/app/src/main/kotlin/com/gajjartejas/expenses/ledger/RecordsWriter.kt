@@ -3,6 +3,7 @@ package com.gajjartejas.expenses.ledger
 import com.gajjartejas.expenses.core.model.AttachmentOwner
 import com.gajjartejas.expenses.core.model.AuditAction
 import com.gajjartejas.expenses.core.model.EntityType
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseStatus
 import com.gajjartejas.expenses.core.model.PaymentMethodType
@@ -457,7 +458,7 @@ class RecordsWriter internal constructor(
 
     internal fun insertAttachment(a: DraftAttachment, ts: String) {
         if (library.attachmentById(a.id).executeAsOneOrNull() != null) return
-        library.insertAttachment(a.id, a.fileName, a.localPath, a.mimeType, a.type.name, a.sizeBytes, a.checksum, a.thumbnailPath, a.description, ts, ts)
+        library.insertAttachment(a.id, a.fileName, a.localPath, a.mimeType, a.type.name, a.sizeBytes, a.checksum, a.thumbnailPath, a.description, a.tag?.name, ts, ts)
         core.audit(EntityType.ATTACHMENT, a.id, AuditAction.CREATED, new = buildJsonObject { put("fileName", a.fileName); put("mimeType", a.mimeType) })
     }
 
@@ -480,6 +481,15 @@ class RecordsWriter internal constructor(
             else -> fail("Removing this attachment is not supported")
         }
         core.audit(ownerEntity(owner), owner.id, AuditAction.UPDATED, previous = buildJsonObject { put("attachmentRemoved", attachmentId) })
+    }
+
+    /** Says what a document is. */
+    fun tagAttachment(attachmentId: String, tag: DocumentTag?): Unit = core.write {
+        val existing = library.attachmentById(attachmentId).executeAsOneOrNull() ?: fail("That file no longer exists")
+        if (existing.tag == tag?.name) return@write
+        library.updateAttachmentTag(tag?.name, core.now(), attachmentId)
+        core.audit(EntityType.ATTACHMENT, attachmentId, AuditAction.UPDATED,
+            previous = buildJsonObject { put("tag", existing.tag) }, new = buildJsonObject { put("tag", tag?.name) })
     }
 
     private fun ownerEntity(owner: AttachmentOwner) = when (owner.kind) {

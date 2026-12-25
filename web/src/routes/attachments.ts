@@ -9,7 +9,7 @@ import { FieldError, Fields } from '../web/fields.js';
 import { notFound, param, type Web } from '../web/http.js';
 import { listImage, VIEWABLE, withFiles, withImage } from '../web/uploads.js';
 import { dayOf, formError, plural, record } from './common.js';
-import { filesField } from './purchase.js';
+import { filesField, readTag, tagField } from './purchase.js';
 
 const KINDS: Readonly<Record<OwnerKind, { readonly path: string; readonly name: string }>> = {
   EXPENSE: { path: 'expenses', name: 'expense' },
@@ -56,7 +56,7 @@ export function attachmentsSection(view: View, kind: OwnerKind, id: string): Htm
           ...files.map((file) =>
             ui.row({
               title: file.file_name,
-              sub: `${M.ATTACHMENT_TYPE[file.type]} · ${formatSize(file.size_bytes)}`,
+              sub: `${M.documentLabel(file)} · ${formatSize(file.size_bytes)}`,
               ...withImage(listImage(file), 'file'),
               href: `/attachments/${file.id}`,
             }),
@@ -78,7 +78,7 @@ export function attachmentRoutes(web: Web, router: Router): void {
     const converted = context.photos.converts(file.mime_type);
     return page(view, {
       title: file.file_name,
-      context: `${M.ATTACHMENT_TYPE[file.type]} · ${formatSize(file.size_bytes)}`,
+      context: `${M.documentLabel(file)} · ${formatSize(file.size_bytes)}`,
       back: first ? `/${KINDS[first.kind].path}/${first.id}` : '/more',
       tools: here && tool(`${url}?download=1`, 'Download', 'download'),
       body: html`${
@@ -104,6 +104,11 @@ export function attachmentRoutes(web: Web, router: Router): void {
                 )
               : html`<img class="preview" src="${converted ? `/attachments/${file.id}/preview` : url}" alt="${file.file_name}">`
       }
+${ui.section('What it is')}${form(
+  view,
+  `/attachments/${file.id}/tag`,
+  html`${ui.select(Fields.from({ tag: file.tag }), 'tag', 'Document', [['', 'Not set'], ...ui.optionsOf(M.DOCUMENT_TAG)])}<div class="actions"><button class="button plain">Save</button></div>`,
+)}
 ${ui.section('Details')}${ui.details(
   ['Type', `${file.mime_type}${here && converted ? ' · shown as a JPEG copy' : ''}`],
   ['Added', dayOf(engine, file.created_at)],
@@ -162,21 +167,32 @@ ${owners
         body: form(
           view,
           `/attach/${kind}/${id}`,
-          html`${formError(v)}${filesField('Photos or files', true)}${ui.actions(ui.submit('Add files'))}`,
+          html`${formError(v)}${filesField('Photos or files', true)}${tagField(v)}${ui.actions(ui.submit('Add files'))}`,
           {
             files: true,
           },
         ),
       }),
-    save: async ({ kind, id }, _fields, _req, uploads) => {
+    save: async ({ kind, id }, fields, _req, uploads) => {
       if (uploads.length === 0) throw new FieldError('files', 'Choose a file');
-      await withFiles(context, uploads, (files) =>
-        context.sql.write(() => {
-          for (const file of files) context.writer.attach({ kind, id }, file);
-        }),
+      await withFiles(
+        context,
+        uploads,
+        (files) =>
+          context.sql.write(() => {
+            for (const file of files) context.writer.attach({ kind, id }, file);
+          }),
+        readTag(fields),
       );
       return { to: `/${KINDS[kind].path}/${id}`, flash: `${plural(uploads.length, 'file')} added` };
     },
+  });
+
+  web.post(router, '/attachments/:id/tag', (fields, req) => {
+    const { id } = record(context.engine().data.attachment, req, 'That file');
+    const tag = readTag(fields);
+    context.writer.tagAttachment(id, tag);
+    return { to: `/attachments/${id}`, flash: 'Saved' };
   });
 
   web.post(router, '/attachments/:file/detach/:kind/:id', (_fields, req) => {

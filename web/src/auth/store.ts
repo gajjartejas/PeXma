@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { AgentAccess } from '../agent/access.js';
 import { Sql } from '../db/sql.js';
 import { newId } from '../ledger/core.js';
 import { now } from '../time.js';
@@ -24,11 +25,13 @@ export interface Device {
 }
 
 /**
- * The login, sessions and signed-in phones. Kept in its own database, so none of it is ever synced or included in a
+ * The login, sessions, signed-in phones and AI agents. Kept in its own database, so none of it is ever synced or included in a
  * backup download. Only hashes are stored: a copy of the file does not let anyone in.
  */
 export class AuthStore {
   private readonly sql: Sql;
+  /** AI agents that may use the ledger. */
+  readonly agents: AgentAccess;
   /** Shown once in the server log, to prove that whoever sets the first password runs the server. */
   readonly setupCode: string | null;
   private checks: Promise<unknown> = Promise.resolve();
@@ -43,6 +46,7 @@ export class AuthStore {
         id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, token TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, last_sync_at TEXT
       );
     `);
+    this.agents = new AgentAccess(this.sql);
     this.setupCode = this.hasPassword()
       ? null
       : randomBytes(5)

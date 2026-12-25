@@ -300,7 +300,7 @@ export class Engine {
     return found;
   }
 
-  private searchText(event: M.Tx): string {
+  searchText(event: M.Tx): string {
     const expense = this.data.effectiveExpense(event);
     const items = expense?.lines.map((line) => this.data.item.get(line.item_id)) ?? [];
     return [

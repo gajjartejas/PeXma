@@ -1,11 +1,11 @@
 insertAttachment:
 INSERT INTO attachment(id, file_name, local_path, mime_type, type, size_bytes, checksum, thumbnail_path, description,
-    created_at, updated_at)
+    tag, created_at, updated_at)
 VALUES (:id, :fileName, :localPath, :mimeType, :type, :sizeBytes, :checksum, :thumbnailPath, :description,
-    :createdAt, :updatedAt);
+    :tag, :createdAt, :updatedAt);
 
-updateAttachmentDescription:
-UPDATE attachment SET description = :description, updated_at = :updatedAt WHERE id = :id;
+updateAttachmentTag:
+UPDATE attachment SET tag = :tag, updated_at = :updatedAt WHERE id = :id;
 
 attachmentById:
 SELECT * FROM attachment WHERE id = ?;

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { type ErrorRequestHandler, type Express, urlencoded } from 'express';
 import helmet from 'helmet';
+import { oauthRoutes } from './agent/oauth.js';
+import { agentRoutes } from './agent/routes.js';
 import { authRoutes, loginLimit } from './auth/routes.js';
 import type { Context } from './context.js';
 import { LedgerError } from './ledger/core.js';
@@ -86,6 +88,9 @@ export function createApp(context: Context): Express {
   const web = new Web(context, assets);
   const limit = loginLimit();
   app.use('/api', syncRoutes(context, limit)); // Phones sign in with a token and send no cookies.
+  // AI agents. Like phones they bring a token, and never a cookie.
+  app.use(oauthRoutes(context));
+  app.use('/mcp', agentRoutes(context, context.importer));
   app.use(web.sameOrigin);
   app.use(authRoutes(web, limit));
   app.use(web.requireLogin, urlencoded({ extended: false, limit: '1mb', parameterLimit: 2000 }), pages(web));
@@ -104,7 +109,7 @@ export function createApp(context: Context): Express {
           : 'Something went wrong. Nothing was saved.';
     if (known === null) console.error(`${req.method} ${req.path}`, error);
     res.status(known ?? 500);
-    if (req.path.startsWith('/api/')) return res.json({ error: message });
+    if (/^\/(api|mcp|oauth\/(token|register|revoke))\b/.test(req.path)) return res.json({ error: message });
     return res
       .type('html')
       .send(

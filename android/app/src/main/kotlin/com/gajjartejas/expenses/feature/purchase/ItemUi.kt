@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import androidx.navigation.NavController
 import com.gajjartejas.expenses.LocalAppContainer
+import com.gajjartejas.expenses.core.model.DocumentTag
 import com.gajjartejas.expenses.core.model.ExpenseFrequency
 import com.gajjartejas.expenses.core.model.ExpenseNecessity
 import com.gajjartejas.expenses.core.model.ExpensePredictability
@@ -57,7 +58,7 @@ fun ItemFields(nav: NavController, line: DraftLine, onChange: (DraftLine) -> Uni
     val scope = rememberCoroutineScope()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) scope.launch {
-            runCatching { container.files.import(uri) }.onSuccess { onChange(line.copy(photos = line.photos + SavedAttachment.of(it))) }
+            runCatching { container.files.import(uri) }.onSuccess { onChange(line.copy(photos = line.photos + SavedAttachment.of(it.copy(tag = DocumentTag.PRODUCT)))) }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

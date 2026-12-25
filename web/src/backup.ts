@@ -19,8 +19,11 @@ export async function backUp(context: Context): Promise<string> {
   await rm(`${file}.part`, { force: true });
   await context.sql.db.backup(`${file}.part`);
   await rename(`${file}.part`, file);
-  const kept = (await readdir(backups)).filter((name) => /^ledger-\d{4}-\d{2}-\d{2}\.db$/.test(name)).sort();
-  await Promise.all(kept.slice(0, -context.config.backupsKept).map((name) => rm(join(backups, name))));
+  await context.imports.sql.db.backup(join(backups, `imports-${now().slice(0, 10)}.db`));
+  for (const kind of ['ledger', 'imports']) {
+    const kept = (await readdir(backups)).filter((name) => new RegExp(`^${kind}-\\d{4}-\\d{2}-\\d{2}\\.db$`).test(name)).sort();
+    await Promise.all(kept.slice(0, -context.config.backupsKept).map((name) => rm(join(backups, name))));
+  }
   return file;
 }
 
@@ -65,10 +68,13 @@ function tarHeader(name: string, size: number): Buffer {
 /** Streams a .tar.gz with a fresh copy of the ledger and every attachment. The sign-in database is left out. */
 export async function sendBackup(context: Context, res: Response): Promise<void> {
   const copy = join(context.paths.temp, `${newId()}.db`);
+  const imports = `${copy}.imports`;
   try {
     await context.sql.db.backup(copy);
+    await context.imports.sql.db.backup(imports);
     const files = [
       { name: 'ledger.db', path: copy },
+      { name: 'imports.db', path: imports },
       ...context.files.ids().map((id) => ({ name: `attachments/${id}`, path: context.files.path(id) })),
     ];
     const archive = async function* (): AsyncGenerator<Buffer> {
@@ -87,5 +93,6 @@ export async function sendBackup(context: Context, res: Response): Promise<void>
     await pipeline(Readable.from(archive()), createGzip({ level: 6 }), res);
   } finally {
     await rm(copy, { force: true });
+    await rm(imports, { force: true });
   }
 }

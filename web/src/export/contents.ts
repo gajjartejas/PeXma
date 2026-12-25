@@ -45,7 +45,7 @@ export class ExportContents {
     return found;
   }
 
-  /** Every document in the export with its path in the ZIP, such as “Documents/2026-10-22 Amazon order - receipt.pdf”. */
+  /** Every document in the export with its path in the ZIP, such as “Documents/2026-10-22 Amazon order - Invoice - scan.pdf”. */
   documents(): Map<M.AttachmentRow, string> {
     const { data } = this;
     const events = [...this.withOrigins()];
@@ -111,7 +111,8 @@ export class ExportContents {
     const used = new Set<string>();
     const found = [...names].flatMap(([id, { path }]) => {
       const row = data.attachment.get(id);
-      return row ? [{ row, path: `Documents/${path}${clean(row.file_name, FILE_NAME, true)}` }] : [];
+      const tag = row && M.isTag(row.tag) ? `${M.DOCUMENT_TAG[row.tag]} - ` : '';
+      return row ? [{ row, path: `Documents/${path}${tag}${clean(row.file_name, FILE_NAME, true)}` }] : [];
     });
     found.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.row.id < b.row.id ? -1 : 1));
     return new Map(

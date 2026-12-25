@@ -109,6 +109,10 @@ export function instantFor(date: LocalDate, zone: string, at: Instant = now()): 
   return new Date(atWallClock(utc(date) + DAY / 2, zone)).toISOString();
 }
 
+/** A time of day on a date in a zone. */
+export const instantAt = (date: LocalDate, minutes: number, zone: string): Instant =>
+  new Date(atWallClock(utc(date) + minutes * 60_000, zone)).toISOString();
+
 export const addDays = (date: LocalDate, days: number): LocalDate => toDate(utc(date) + days * DAY);
 export const daysBetween = (from: LocalDate, to: LocalDate): number => Math.round((utc(to) - utc(from)) / DAY);
 

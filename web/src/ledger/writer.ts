@@ -53,8 +53,11 @@ export interface ReversalDraft extends LinkedDraft {
   readonly sourceId: string | null;
 }
 export interface RefundDraft extends LinkedDraft {
-  readonly purchaseId: string;
+  /** Null while the purchase is not known, as for a line of a bank statement. */
+  readonly purchaseId: string | null;
   readonly sourceId: string;
+  /** Where the money came back to when there is no purchase to take that from. */
+  readonly categoryId?: string | null;
 }
 export interface CorrectionDraft {
   readonly id: string;
@@ -236,7 +239,7 @@ export class LedgerWriter extends RecordsWriter {
     });
   }
 
-  private checkLines(draft: PurchaseDraft): void {
+  protected checkLines(draft: PurchaseDraft): void {
     if (draft.lines.length === 0) return;
     if (new Set(draft.lines.map((line) => line.itemId)).size !== draft.lines.length)
       this.fail('Each item can appear once per purchase');
@@ -344,9 +347,30 @@ export class LedgerWriter extends RecordsWriter {
 
   recordRefund(draft: RefundDraft): string {
     return this.once(draft.id, (at) => {
-      const purchase = this.purchase(draft.purchaseId);
+      const purchase = draft.purchaseId === null ? null : this.purchase(draft.purchaseId);
       this.checkAmount(draft.amount);
       const source = this.usableSource(draft.sourceId);
+      if (!purchase) {
+        this.insertEvent(
+          {
+            id: draft.id,
+            type: 'REFUND',
+            amount: draft.amount,
+            currency: source.currency,
+            posting: draft.posting,
+            description: clean(draft.description) ?? 'Refund',
+          },
+          at,
+        );
+        this.insertEntry(draft.id, source, 'CREDIT', draft.amount, null, at);
+        if (draft.categoryId) {
+          this.checkCategories([draft.categoryId]);
+          this.setAllocations(draft.id, source.currency, [[draft.categoryId, draft.amount]], at);
+        }
+        this.addPendingValuations(draft.id);
+        this.auditEvent(draft.id, draft.posting);
+        return;
+      }
       if (source.currency !== purchase.currency) this.fail(`Receive the refund in an account in ${purchase.currency}`);
       const refundable = this.netPaid(purchase) - this.linkedTotal(purchase.id, 'REFUND_OF');
       if (draft.amount > refundable) this.fail(`Only ${formatMoney(refundable, purchase.currency)} can still be refunded`);
@@ -657,7 +681,7 @@ export class LedgerWriter extends RecordsWriter {
     });
   }
 
-  private event(id: string): M.TxRow {
+  protected event(id: string): M.TxRow {
     return this.find<M.TxRow>('financial_transaction', id) ?? this.fail('That transaction no longer exists');
   }
 
@@ -666,7 +690,7 @@ export class LedgerWriter extends RecordsWriter {
     return event.type === 'PURCHASE' ? event : this.fail('Choose a purchase');
   }
 
-  private entries(id: string): M.EntryRow[] {
+  protected entries(id: string): M.EntryRow[] {
     return this.sql.all('SELECT * FROM account_entry WHERE transaction_id = ? ORDER BY rowid', id);
   }
 
@@ -674,7 +698,7 @@ export class LedgerWriter extends RecordsWriter {
     return this.entries(id)[0] ?? this.fail('That transaction has no account entry');
   }
 
-  private allocations(id: string): M.AllocationRow[] {
+  protected allocations(id: string): M.AllocationRow[] {
     return this.sql.all('SELECT * FROM category_allocation WHERE transaction_id = ? ORDER BY category_id', id);
   }
 
@@ -683,7 +707,7 @@ export class LedgerWriter extends RecordsWriter {
   }
 
   /** Pending and posted events that point at a target with this link. */
-  private dependents(targetId: string, type: M.LinkType): M.TxRow[] {
+  protected dependents(targetId: string, type: M.LinkType): M.TxRow[] {
     return this.sql
       .all<M.TxRow>(
         `SELECT t.* FROM financial_transaction t JOIN transaction_relationship r ON r.source_transaction_id = t.id
@@ -708,7 +732,7 @@ export class LedgerWriter extends RecordsWriter {
       );
   }
 
-  private insertEvent(event: EventRow, at: Instant): void {
+  protected insertEvent(event: EventRow, at: Instant): void {
     this.sql.insert('financial_transaction', {
       id: event.id,
       external_transaction_id: null,
@@ -846,7 +870,7 @@ export class LedgerWriter extends RecordsWriter {
   }
 
   /** Divides an amount by the category shares of a purchase. */
-  private proportional(purchase: M.TxRow, amount: number, currency = purchase.currency): Share[] {
+  protected proportional(purchase: M.TxRow, amount: number, currency = purchase.currency): Share[] {
     const base = this.allocations(purchase.id)
       .filter((row) => row.currency === currency)
       .map((row): Share => [row.category_id, row.amount_minor]);
@@ -877,7 +901,7 @@ export class LedgerWriter extends RecordsWriter {
    * Shares a reward by its purchase's categories, then takes each reversal from what remains, in posting order. A
    * reversal of everything left takes those exact shares. An unlinked reward has no category shares.
    */
-  private reallocateCashback(cashbackId: string, at: Instant): void {
+  protected reallocateCashback(cashbackId: string, at: Instant): void {
     const cashback = this.event(cashbackId);
     const purchaseId = this.linkOf(cashbackId, 'CASHBACK_FOR')?.target_transaction_id;
     const shares =
@@ -895,7 +919,7 @@ export class LedgerWriter extends RecordsWriter {
     }
   }
 
-  private cashbackRoot(id: string): string | undefined {
+  protected cashbackRoot(id: string): string | undefined {
     const event = this.event(id);
     if (event.type === 'CASHBACK') return id;
     if (event.type !== 'REVERSAL') return undefined;

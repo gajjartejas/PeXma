@@ -84,8 +84,9 @@ class AddExpenseFlowTest : LedgerUiTest() {
             click("Continue to review")
             waitText("Confirm expense")
             click("Add receipt")
-            waitText("warranty.mp4")
-            assertShown("Other · 2.9 MB")
+            waitText("What is this file?")
+            click("Bill or receipt")
+            assertShown("Bill or receipt · 2.9 MB")
             click("Save expense")
             waitText("Net cost")
 
@@ -94,7 +95,11 @@ class AddExpenseFlowTest : LedgerUiTest() {
             waitText("1 file")
             tap(hasContentDescription("Add attachment"))
             click("Any file")
+            waitText("What is this file?")
+            shot("52-what-is-this-file")
+            click("Done") // The name says that it is a warranty.
             waitText("2 files")
+            assertShown("Warranty · Other · 2.9 MB")
             assertEquals(listOf(listOf("*/*"), listOf("*/*")), picker.offered)
             val saved = container.engine.value!!.snapshot.attachments.filter { it.fileName == "warranty.mp4" }
             assertTrue(saved.isNotEmpty() && saved.all { container.files.file(it.localPath).readBytes().contentEquals(video.readBytes()) })

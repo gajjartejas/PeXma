@@ -42,6 +42,36 @@ The first sync of a large ledger takes a few minutes: about five for 100,000 pur
 
 If you lose a phone, remove it on the web under **More → Settings → Phones**. It can no longer sync, but the copy already on that phone stays there.
 
+## Let an AI agent enter your documents
+
+The server speaks MCP, so an assistant such as Claude can read your ledger and enter statements, card bills, orders, payment app exports, receipts and e-mails for you. It signs in with OAuth: a page of your own site asks whether to let it in, and it never sees your password. **More → AI agents** shows who is connected, what was imported and which statements are missing.
+
+In Claude Code, on the computer that has your documents:
+
+```bash
+claude mcp add --transport http expenses https://your-domain/mcp
+```
+
+Then start `claude` in the folder with the documents, type `/mcp`, choose **expenses** and sign in. In the Claude app, add `https://your-domain/mcp` as a custom connector. Then say:
+
+> Import everything in this folder into my expenses. Read the import guide first.
+
+**Many years at once.** The assistant writes a small script for each kind of file and sends the lines in bulk, so thousands of files do not pass through the conversation. It can stop and go on another day: the server knows each file by its content and each line by its key, so nothing is entered twice.
+
+**Each payment counts once.** The same payment can be in an order, a payment app and a statement, in any order. The server matches them by reference number, or by account, amount, date and payee, and adds what each document knows. When it cannot tell, the line waits for a decision.
+
+**Checks.** The lines of a statement must add up to its balances. For every account the server says which months are missing and from which statement on the ledger differs.
+
+**Undo.** **More → AI agents → Imported files** takes back a single file. Payments that something else also shows stay. Nothing is ever deleted: a cancelled entry stays in the history and counts nowhere.
+
+**Try it on your own computer first.** The web app also runs without a domain. Then the assistant must run on the same computer:
+
+```bash
+SITE_ADDRESS=:80 PUBLIC_URL=http://localhost:8080 HTTP_PORT=8080 DOMAIN=localhost docker compose up -d --build
+```
+
+Open `http://localhost:8080` and connect the assistant to `http://localhost:8080/mcp`. To move the result, use **Export** and restore the file on the phone, or download a backup and restore it on your server.
+
 ## Look after it
 
 **Update to a new version.** Copy the files again as in step 1, then run:
@@ -61,7 +91,7 @@ docker compose stop app
 ```
 
 ```bash
-docker compose run --rm -T --no-deps --entrypoint sh app -c 'cd /data && rm -f ledger.db ledger.db-wal ledger.db-shm && tar -xzf -' < expenses-backup-2026-12-24.tar.gz
+docker compose run --rm -T --no-deps --entrypoint sh app -c 'cd /data && rm -f ledger.db* imports.db* && tar -xzf -' < expenses-backup-2026-12-24.tar.gz
 ```
 
 ```bash
@@ -95,6 +125,7 @@ Set these in `.env`. Only `DOMAIN` is required.
 - The password is stored only as a scrypt hash, and 10 wrong tries block an address for 15 minutes.
 - Phones hold a token that you can revoke, encrypted by the Android Keystore. Release builds of the app connect over HTTPS only.
 - Pages allow no outside scripts and cannot be framed. Changes need a token from the app’s own pages.
+- AI agents get tokens of their own through OAuth 2.1 with PKCE. Access tokens last an hour, only hashes are stored, and **Disconnect** ends access at once. An agent can be limited to reading.
 - Uploaded files never run as web pages. Types that are not photos or PDFs are only downloaded. HEIC photos from phones are shown as a JPEG copy.
 - The app runs without root rights on a read-only filesystem, and only Caddy is reachable from outside.
 

@@ -1,4 +1,4 @@
--- Copy of the final schema (version 3) for SQLDelight code generation only.
+-- Copy of the final schema (version 5) for SQLDelight code generation only.
 -- Runtime databases are created from the numbered migrations in database/.
 -- SchemaParityTest fails if this copy drifts from those migrations.
 -- Triggers are left out: SQLDelight cannot resolve NEW inside trigger bodies, and they do not affect
@@ -15,7 +15,8 @@ CREATE TABLE attachment (
     thumbnail_path TEXT,
     description TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    tag TEXT
 );
 
 CREATE TABLE payment_source (
@@ -323,6 +324,8 @@ WHERE type = 'REVERSAL_OF';
 CREATE INDEX entry_by_account ON account_entry(payment_source_id, transaction_id);
 
 CREATE INDEX entry_by_transaction ON account_entry(transaction_id);
+
+CREATE INDEX entry_by_amount ON account_entry(payment_source_id, amount_minor);
 
 CREATE INDEX transactions_by_posting ON financial_transaction(status, posted_date);
 

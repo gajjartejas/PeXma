@@ -1,5 +1,5 @@
 import type { Context } from '../context.js';
-import type { AttachmentType } from '../db/model.js';
+import { type AttachmentType, type DocumentTag, guessTag } from '../db/model.js';
 import { type NewAttachment, newId } from '../ledger/core.js';
 import { sha256 } from '../sync/files.js';
 import type { Upload } from './http.js';
@@ -52,7 +52,7 @@ function mimeOf(upload: Upload): string {
 
 const extensionOf = (upload: Upload): string => /\.([A-Za-z0-9]{1,8})$/.exec(upload.originalname)?.[1]?.toLowerCase() ?? '';
 
-function typeOf(mime: string): AttachmentType {
+export function typeOf(mime: string): AttachmentType {
   if (mime.startsWith('image/')) return 'IMAGE';
   if (mime === 'application/pdf') return 'PDF';
   if (/spreadsheet|excel|csv/.test(mime)) return 'SPREADSHEET';
@@ -62,12 +62,13 @@ function typeOf(mime: string): AttachmentType {
 
 /**
  * Stores uploaded files, then saves the records that refer to them. If saving fails, or the form was sent twice, the
- * files that no record refers to are removed again.
+ * files that no record refers to are removed again. Without a tag, each file gets the one its name suggests.
  */
 export async function withFiles<T>(
   context: Context,
   uploads: readonly Upload[],
   write: (files: readonly NewAttachment[]) => T,
+  tag: DocumentTag | null = null,
 ): Promise<T> {
   const files: NewAttachment[] = [];
   try {
@@ -86,6 +87,7 @@ export async function withFiles<T>(
         type: typeOf(mime),
         sizeBytes: upload.size,
         checksum,
+        tag: tag ?? guessTag(upload.originalname),
       });
     }
     return write(files);
