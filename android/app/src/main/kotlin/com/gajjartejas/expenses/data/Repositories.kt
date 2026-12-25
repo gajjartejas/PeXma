@@ -131,15 +131,15 @@ class LedgerRepository(
         .runningFold(null as LedgerSnapshot?) { last, _ -> withContext(Dispatchers.IO) { if (last == null) loader.load() else loader.update(last) } }
         .stateIn(scope, SharingStarted.Eagerly, null)
 
-    init {
-        scope.launch(Dispatchers.IO) {
-            writer.records.ensureDefaults()
-            version.update { it + 1 }
-        }
+    /** On a new phone the built-in categories have to be there before anything can use them. */
+    private val prepared = scope.launch(Dispatchers.IO) {
+        writer.records.ensureDefaults()
+        version.update { it + 1 }
     }
 
     /** Runs a ledger write off the main thread. Failures roll back and come back as a user-facing message. */
     suspend fun <T> write(block: LedgerWriter.() -> T): Result<T> {
+        prepared.join()
         val result = withContext(Dispatchers.IO) { runCatching { writer.block() } }
         if (result.isSuccess) {
             version.update { it + 1 }
