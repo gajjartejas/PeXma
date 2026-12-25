@@ -52,6 +52,8 @@ docker compose up -d --build
 
 **Back up.** The server copies the ledger every night and keeps 14 copies. They are on the same server, so also use **More → Settings → Download backup** now and then. That file holds the ledger and all receipts.
 
+**Export to read or to keep.** **More → Export** gives a ZIP with spreadsheets, the documents and a database, for all time or for the dates you choose. The phone app can restore an export of all time. To restore this server, use the backup below.
+
 **Restore a downloaded backup.** This replaces everything on the server with the backup:
 
 ```bash

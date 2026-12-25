@@ -287,7 +287,10 @@ fun ChooseScreen(nav: NavController, entry: NavBackStackEntry) {
     val searched = query.trim()
     val found = remember(rows, searched) {
         val words = searched.lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)
-        if (words.isEmpty()) rows else rows.filter { row -> row.words.lowercase().let { text -> words.all { it in text } } }
+        // The name itself comes first, then names that start with it.
+        if (words.isEmpty()) rows else rows.filter { row -> row.words.lowercase().let { text -> words.all { it in text } } }.sortedBy {
+            when { it.title.equals(searched, ignoreCase = true) -> 0; it.title.startsWith(searched, ignoreCase = true) -> 1; else -> 2 }
+        }
     }
 
     fun add() {

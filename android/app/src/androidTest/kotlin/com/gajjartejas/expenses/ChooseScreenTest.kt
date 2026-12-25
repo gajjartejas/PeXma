@@ -1,5 +1,6 @@
 package com.gajjartejas.expenses
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -67,6 +68,9 @@ class ChooseScreenTest : LedgerUiTest() {
         await("the form") { fieldHolds("Amazon") }
         search("Merchant", "AMAZON.in")
         assertTrue("Found by its website, in any case", shown("Amazon"))
+        fill("Search merchants", "net")
+        val found = rule.onAllNodes(hasClickAction() and hasText("Net", substring = true) and !hasText("Search merchants")).fetchSemanticsNodes()
+        assertEquals(listOf("Netflix"), found.map { it.config[SemanticsProperties.Text].first().text })
         fill("Search merchants", "")
         choose("No merchant")
         await("no merchant") { fieldHolds("No merchant") }

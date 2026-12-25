@@ -38,6 +38,10 @@ The server compares `changed_at`. The newest change wins and replaces the whole 
 
 Accounts, expenses and payments are archived, never deleted, and the server refuses to delete them. The only exception is the example ledger, whose fixed IDs are listed in [example-ids.json](../shared/example-ids.json). A record that another one still refers to stays on every device.
 
+## Exports
+
+Both apps run these scripts on a copy of the ledger, never on the ledger itself. [One](export-whole.sql) turns it into a ledger that has never synced, which the phone can restore. [The other](export-period.sql) cuts it down to a period, for reading: it keeps the period’s transactions with the purchases they belong to, and changes the opening balances so that the closing ones are right.
+
 ## Worked postings
 
 | Event | Account movement | Budget effect |

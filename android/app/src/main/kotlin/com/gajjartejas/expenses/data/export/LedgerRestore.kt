@@ -48,6 +48,7 @@ class LedgerRestore(
             } catch (broken: java.io.EOFException) {
                 throw ExportError("This ZIP file is not complete.", broken)
             }
+            progress.at(0, 0) // Checking a large database takes a while, and nobody knows how long.
             return check(manifest, open, thumbnail)
         } catch (failure: Throwable) {
             new.deleteRecursively()
