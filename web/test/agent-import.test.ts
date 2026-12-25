@@ -412,6 +412,33 @@ describe('importing documents', () => {
     expect(suggested.refunds_without_purchase).toHaveLength(1);
   });
 
+  it('puts a refund with its order when the order comes later, and the document too', async () => {
+    const references = ['402-7712345-9988776'];
+    await send('refund.eml', { kind: 'email' }, [
+      { key: '1', type: 'refund', date: '2026-10-12', amount: '599', merchant: 'Amazon', account: '1111', references },
+    ]);
+    const order = await send('order.html', { kind: 'order' }, [
+      { key: '1', type: 'purchase', date: '2026-10-01', amount: '1398', merchant: 'Amazon', references },
+    ]);
+    expect(order.open).toHaveLength(1);
+    const put = await fetch(`${server.origin}/mcp/documents?name=order.html`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}` },
+      body: 'order.html', // Its SHA-256 is that of the file that was imported.
+    });
+    expect(put.status).toBe(200);
+    await send('oct.pdf', { kind: 'bank_statement', account: '1111' }, [
+      { key: '1', type: 'purchase', date: '2026-10-02', amount: '1398', text: 'UPI-AMAZON PAY-1' },
+      { key: '2', type: 'refund', date: '2026-10-12', amount: '599', text: 'UPI-AMAZON REFUND' },
+    ]);
+    expect(await call('retry_open_lines')).toMatchObject({ resolved: 1, open_total: 0 });
+    expect(await one({ type: 'PURCHASE' })).toMatchObject({
+      linked: [{ relation: 'Refund of this', amount: '599' }],
+      documents: [{ tag: 'ORDER' }],
+    });
+    expect(await all()).toHaveLength(2);
+  });
+
   it('keeps what the owner entered or changed', async () => {
     await owner.save('/expenses/new', {
       title: 'Dinner with Asha',

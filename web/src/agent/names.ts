@@ -57,11 +57,13 @@ export const isUpiReference = (text: string): boolean => /^\d{12}$/.test(text);
 /** A statement line as a title: without numbers, addresses and the words of the payment system. */
 export function readable(text: string): string {
   const parts = text
-    .replace(/[\w.-]+@[\w.-]+/g, ' ')
+    .replace(/[\w.]+@[\w.]+/g, ' ')
     .split(/[^\p{L}\p{N}&'.]+/u)
     .filter(
       (word) =>
-        word.length > 1 && !/\d{3,}/.test(word) && !/^(upi|imps|neft|rtgs|pos|ecom|ach|nach|inb|txn|ref|utr|www)$/i.test(word),
+        word.length > 1 &&
+        !/\d{3,}/.test(word) &&
+        !/^(upi|imps|neft|rtgs|pos|ecom|ach|nach|inb|txn|ref|utr|www|cr|dr)$/i.test(word),
     );
   const title = parts
     .join(' ')

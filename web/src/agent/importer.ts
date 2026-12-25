@@ -787,6 +787,26 @@ export class Importer {
     });
     const all = this.files.references(eventId);
     if (all.length > 0) this.writer.setReference(eventId, all.slice(0, 5).join(', '));
+    if (row.type === 'purchase') this.adopt(eventId, references);
+  }
+
+  /** Refunds and rewards with the number of this order that came first, because their file did. */
+  private adopt(purchaseId: string, references: readonly string[]): void {
+    for (const reference of references.filter((value) => !isUpiReference(value))) {
+      for (const id of this.files.withReference(reference)) {
+        const waits = this.context.sql.one(
+          `SELECT 1 FROM financial_transaction t WHERE t.id = ? AND t.type IN ('REFUND', 'CASHBACK') AND t.status IN ('POSTED', 'PENDING')
+             AND NOT EXISTS (SELECT 1 FROM transaction_relationship r WHERE r.source_transaction_id = t.id AND r.type IN ('REFUND_OF', 'CASHBACK_FOR'))`,
+          id,
+        );
+        if (!waits) continue;
+        try {
+          this.writer.assign(id, purchaseId);
+        } catch (error) {
+          if (!(error instanceof LedgerError)) throw error; // Such as one that is larger than what was paid.
+        }
+      }
+    }
   }
 
   /** "Grofers" on a statement was Blinkit once, so it is from now on. */
@@ -1088,7 +1108,9 @@ export class Importer {
     const file = this.files.file(half.file_id);
     if (!file) return;
     this.witness(this.read(rowSchema.parse(JSON.parse(half.row)), file, names, false), eventId, false);
-    if (this.files.sums(file.id).open === 0) this.settle(file.id, false, []);
+    if (this.files.sums(file.id).open > 0) return;
+    this.settle(file.id, false, []);
+    this.fileDocument(file.id);
   }
 
   // Afterwards ----------------------------------------------------------------------------------------------------------------
@@ -1148,7 +1170,10 @@ export class Importer {
       } finally {
         this.remembered();
       }
-      for (const id of touched) this.settle(id, false, []);
+      for (const id of touched) {
+        this.settle(id, false, []);
+        this.fileDocument(id);
+      }
       const still = open.filter((one) => this.files.openRow(one.file_id, one.key) !== undefined);
       return { resolved: resolved + open.length - still.length, open: still.slice(0, 40), open_total: this.files.openCount() };
     });
