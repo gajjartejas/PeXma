@@ -13,7 +13,8 @@
     "local": "npm run -s build && HOST=127.0.0.1 PORT=8090 PUBLIC_URL=http://localhost:8090 DATA_DIR=\"$HOME/expenses-web-data\" node dist/main.js",
     "typecheck": "tsc --noEmit",
     "lint": "biome check src test",
-    "test": "vitest run"
+    "test": "vitest run",
+    "openapi": "UPDATE_OPENAPI=1 vitest run test/agent-api.test.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.6.0",

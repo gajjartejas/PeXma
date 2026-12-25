@@ -479,8 +479,9 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
         const title = expense?.title ?? row.description ?? '';
         const name = merchant ?? readable(title).split(' ').slice(0, 2).join(' ');
         const group = groups.get(name) ?? { merchant, count: 0, total: 0, ids: [], example: row.notes ?? title };
+        group.merchant ??= merchant; // A refund does not name it, and the purchase does.
         group.count++;
-        group.total += current.amountIn(row) ?? 0;
+        group.total += (current.amountIn(row) ?? 0) * (row.type === 'REFUND' ? -1 : 1);
         if (group.ids.length < 3) group.ids.push(row.id);
         groups.set(name, group);
       }

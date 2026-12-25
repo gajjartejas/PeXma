@@ -20,7 +20,7 @@ import { importSchema } from './rows.js';
 import { mcpServer } from './tools.js';
 import { documentView } from './views.js';
 
-const filesBody = z.object({
+export const filesBody = z.object({
   files: z
     .array(
       z.object({
@@ -39,6 +39,13 @@ class Stored {
     readonly name: string,
   ) {}
 }
+
+/** The messages of an event stream that has ended. */
+const eventsIn = (stream: string): unknown[] =>
+  stream
+    .split('\n')
+    .filter((line) => line.startsWith('data:') && line.length > 6)
+    .map((line) => JSON.parse(line.slice(5)) as unknown);
 
 /** What AI agents reach: the MCP server, and the addresses that their scripts send files to. */
 export function agentRoutes(context: Context, importer: Importer): Router {
@@ -83,6 +90,9 @@ export function agentRoutes(context: Context, importer: Importer): Router {
     res.on('close', () => stop.abort());
     const headers = new Headers();
     for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
+    // Tools such as Swagger, Postman and curl ask for plain JSON, which the protocol's own answers are not.
+    const plain = req.method === 'POST' && !(req.headers.accept ?? '').includes('text/event-stream');
+    if (plain) headers.set('accept', 'application/json, text/event-stream');
     const request = new globalThis.Request(mcpUrl(context), {
       method: req.method,
       headers,
@@ -93,6 +103,11 @@ export function agentRoutes(context: Context, importer: Importer): Router {
       parsedBody: req.method === 'POST' ? req.body : undefined,
       authInfo: { token: agent.id, clientId: agent.id, scopes: agent.scope.split(' '), extra: { agent } },
     });
+    if (plain && answer.headers.get('content-type')?.startsWith('text/event-stream')) {
+      const messages = eventsIn(await answer.text());
+      res.json(Array.isArray(req.body) ? messages : (messages.at(-1) ?? null));
+      return;
+    }
     res.status(answer.status);
     answer.headers.forEach((value, name) => void res.setHeader(name, value));
     if (!answer.body) {

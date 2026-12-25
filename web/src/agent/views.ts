@@ -1,6 +1,6 @@
 import type { Context } from '../context.js';
 import * as M from '../db/model.js';
-import { toInput } from '../money.js';
+import { compare, toInput } from '../money.js';
 import type { Engine } from '../reporting/engine.js';
 import { type Snapshot, when } from '../reporting/snapshot.js';
 import { type Due, type Rhythm, upcoming } from '../reporting/upcoming.js';
@@ -37,8 +37,14 @@ export const documentView = (row: M.AttachmentRow): Json =>
     added: row.created_at.slice(0, 10),
   });
 
+/** The largest share first, so that the same payment always reads the same. */
+const sharesOf = (data: Snapshot, event: M.Tx): M.Allocation[] =>
+  [...event.allocations].sort(
+    (a, b) => b.amount_minor - a.amount_minor || compare(data.categoryPath(a.category_id), data.categoryPath(b.category_id)),
+  );
+
 const categoryOf = (data: Snapshot, event: M.Tx): string | string[] | null => {
-  const ids = event.allocations.length > 0 ? event.allocations.map((row) => row.category_id) : event.labels;
+  const ids = event.allocations.length > 0 ? sharesOf(data, event).map((row) => row.category_id) : event.labels;
   const paths = [...new Set(ids)].map((id) => data.categoryPath(id));
   return paths.length > 1 ? paths : (paths[0] ?? null);
 };
@@ -93,7 +99,7 @@ export function detailView(context: Context, engine: Engine, event: M.Tx): Json 
     subscription: expense?.is_subscription == null ? null : expense.is_subscription === 1,
     split:
       event.allocations.length > 1
-        ? event.allocations.map((row) => ({
+        ? sharesOf(data, event).map((row) => ({
             category: data.categoryPath(row.category_id),
             amount: toInput(row.amount_minor, row.currency),
           }))
@@ -125,12 +131,15 @@ export function detailView(context: Context, engine: Engine, event: M.Tx): Json 
         event.expense_id ?? event.id,
       )
       .map((row) => full({ at: row.created_at, what: M.AUDIT_ACTION[row.action], note: row.description })),
-    imported_from: context.imports.evidenceOf(event.id).map((row) => ({
-      file: context.imports.file(row.file_id)?.name,
-      file_id: row.file_id,
-      line: row.row_key,
-      date: row.date,
-    })),
+    imported_from: context.imports
+      .evidenceOf(event.id)
+      .map((row) => ({
+        file: context.imports.file(row.file_id)?.name,
+        file_id: row.file_id,
+        line: row.row_key,
+        date: row.date,
+      }))
+      .sort((a, b) => compare(a.file ?? '', b.file ?? '') || compare(a.line, b.line)),
   });
 }
 

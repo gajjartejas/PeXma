@@ -92,6 +92,16 @@ describe('what an agent can do besides importing', () => {
     });
   });
 
+  it('counts a refund against its shop among what has no category', async () => {
+    await enter([
+      buy('1', '2026-10-01', '1000', 'CROMA', { merchant: 'Croma' }),
+      { key: '2', type: 'refund', date: '2026-10-05', amount: '100', text: 'CROMA' },
+    ]);
+    const { largest } = await call<{ largest: Row[] }>('list_uncategorized');
+    expect(largest).toMatchObject([{ name: 'Croma', transactions: 2, total: '900' }]);
+    expect(largest[0]).not.toHaveProperty('no_merchant');
+  });
+
   it('corrects, splits, itemizes and cancels', async () => {
     await enter([buy('1', '2026-10-01', '500', 'BIG BAZAAR'), buy('2', '2026-10-02', '70', 'WRONG')]);
     const [wrong, good] = await list();

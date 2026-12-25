@@ -89,6 +89,8 @@ It prints a setup code. Open `http://localhost:8090/setup`, enter the code and c
 
 To move the result, use **Export** and restore the file on the phone, which replaces what the phone has. Or download a backup and restore it on your server.
 
+**API description.** `openapi.json` describes the whole agent API in OpenAPI 3.1: signing in, every MCP tool with a real example, and the addresses for scripts. Open it in Swagger UI or Swagger Editor to read it, or import it into Postman to send requests. The app refuses requests from pages of other sites, so **Try it out** does not work in an online editor. After a change to the tools, `npm run openapi` writes the file again. The tests fail until it is up to date.
+
 ## Look after it
 
 **Update to a new version.** Copy the files again as in step 1, then run:
