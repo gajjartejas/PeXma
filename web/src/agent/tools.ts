@@ -9,7 +9,8 @@ import { isLive } from '../reporting/engine.js';
 import { when } from '../reporting/snapshot.js';
 import { addDays, daysBetween, instantFor, localDate, now } from '../time.js';
 import { type Agent, SCOPES } from './access.js';
-import { DocumentStore } from './documents.js';
+import { type Ask, balancesAt, COUNTING, Finder, filter, full, GROUP_BY, isUncategorized, Question, report } from './ask.js';
+import { Content, DocumentStore } from './documents.js';
 import { FILE_KIND, FILE_STATUS } from './files.js';
 import { INSTRUCTIONS, importGuide } from './guide.js';
 import type { Importer } from './importer.js';
@@ -27,42 +28,13 @@ import {
   rowSchema,
 } from './rows.js';
 import { coverage } from './status.js';
-import {
-  accountView,
-  detailView,
-  documentView,
-  find,
-  isUncategorized,
-  REPORT_BY,
-  report,
-  type Search,
-  transactionView,
-} from './views.js';
+import { accountView, detailView, documentView, transactionView } from './views.js';
 
 const keys = <T extends string>(labels: Readonly<Record<T, string>>) => Object.keys(labels) as [T, ...T[]];
 const page = {
   limit: z.number().int().min(1).max(200).default(50),
   offset: z.number().int().min(0).default(0),
 };
-const filter = z.object({
-  text: z
-    .string()
-    .max(200)
-    .optional()
-    .describe('Every word must appear in the title, notes, reference, merchant, items or account'),
-  from: date.optional(),
-  to: date.optional(),
-  account: recordRef.optional(),
-  category: recordRef.optional().describe('Includes the categories beneath it'),
-  merchant: recordRef.optional(),
-  type: z.enum(keys(M.TX_TYPE)).optional(),
-  status: z.enum(keys(M.TX_STATUS)).optional().describe('Pending and posted when left out'),
-  min_amount: money.optional(),
-  max_amount: money.optional(),
-  uncategorized: z.boolean().optional(),
-  without_merchant: z.boolean().optional(),
-  without_documents: z.boolean().optional(),
-});
 const owner = z.object({
   kind: z.enum(['transaction', 'item', 'account']),
   id: z.string(),
@@ -91,7 +63,8 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
       {
         title,
         description,
-        inputSchema: input as z.ZodObject,
+        // Strict, so that a filter with a wrong name is refused and not left out without a word.
+        inputSchema: input.strict() as z.ZodObject,
         annotations: {
           title,
           readOnlyHint: kind === 'read',
@@ -104,6 +77,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
         try {
           const result = await run(args as z.output<Input>);
           if (kind !== 'read') importer.forgetNames(); // It may have added a merchant or changed a category.
+          if (result instanceof Content) return { content: [...result.parts] };
           return { content: [{ type: 'text' as const, text: typeof result === 'string' ? result : JSON.stringify(result) }] };
         } catch (error) {
           if (!(error instanceof LedgerError)) throw error;
@@ -112,23 +86,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
       },
     );
   };
-  const merchantId = (ref: string): string =>
-    engine().data.platform.get(ref)?.id ?? names().platformByName(ref)?.id ?? fail(`There is no merchant "${ref}"`);
-  const search = (ask: z.output<typeof filter>): Search => ({
-    text: ask.text,
-    from: ask.from,
-    to: ask.to,
-    type: ask.type,
-    status: ask.status,
-    uncategorized: ask.uncategorized,
-    withoutMerchant: ask.without_merchant,
-    withoutDocuments: ask.without_documents,
-    ...(ask.account && { accountId: names().account(ask.account).id }),
-    ...(ask.category && { categoryId: names().category(ask.category) }),
-    ...(ask.merchant && { merchantId: merchantId(ask.merchant) }),
-    ...(ask.min_amount !== undefined && { min: amountOf(ask.min_amount, engine().currency, { allowZero: true }) }),
-    ...(ask.max_amount !== undefined && { max: amountOf(ask.max_amount, engine().currency, { allowZero: true }) }),
-  });
+  const find = (ask: Ask): M.Tx[] => new Question(engine(), ask).matches().map((match) => match.event);
   const event = (id: string): M.Tx => engine().data.event.get(id) ?? fail(`There is no transaction ${id}`);
 
   // Reading ------------------------------------------------------------------------------------------------------------------
@@ -180,17 +138,28 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     'search_transactions',
     'read',
     'Search transactions',
-    'Finds transactions, newest first, with the number and the sum of all that match.',
+    'Finds transactions, newest first. The sums are of all that match, not only of those listed. See get_report for groups.',
     filter.extend(page),
     ({ limit, offset, ...ask }) => {
       const current = engine();
-      const found = find(current, search(ask));
-      const sums = new Map<string, number>();
-      for (const row of found) sums.set(row.currency, (sums.get(row.currency) ?? 0) + row.amount_minor);
-      return {
+      const question = new Question(current, ask);
+      const found = question.matches();
+      const text = (minor: number): string => toInput(minor, current.currency);
+      const spending = question.sum(found, 'spending');
+      const about = full({
         total: found.length,
-        sum_of_amounts: Object.fromEntries([...sums].map(([currency, minor]) => [currency, toInput(minor, currency)])),
-        transactions: found.slice(offset, offset + limit).map((row) => transactionView(current, row)),
+        filter_meant: question.meant(),
+        net_spending: text(spending.net),
+        money_out: text(question.sum(found, 'money_out').net),
+        money_in: text(question.sum(found, 'money_in').net),
+        pending_not_counted: question.pending(found),
+        without_value_in_this_currency: spending.unknown || null,
+      });
+      return {
+        ...about,
+        transactions: found
+          .slice(offset, offset + limit)
+          .map((match) => transactionView(current, match.event, question.part(match))),
       };
     },
   );
@@ -199,7 +168,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     'get_transaction',
     'read',
     'One transaction',
-    'A transaction with its items, documents, links and the files it came from.',
+    'A transaction with its items, documents, links, changes and the files it came from.',
     z.object({ id: z.string() }),
     ({ id }) => detailView(context, engine(), event(id)),
   );
@@ -207,22 +176,44 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
   add(
     'get_report',
     'read',
-    'Spending report',
-    'Net spending of a period in groups. Refunds and cashback are taken off. Transfers and card payments do not count.',
-    z.object({ from: date, to: date, by: z.enum(REPORT_BY).default('category') }),
-    ({ from, to, by }) => {
-      if (from > to) fail('The period ends before it starts');
-      return report(engine(), { from, to }, by);
-    },
+    'Report',
+    'Totals of a period in groups, with any filter. Spending takes off refunds and cashback and leaves out own transfers and card payments. money_out and money_in count everything that left or reached the accounts, also transfers, investments and payments to people. compare_with puts the largest increase first.',
+    filter.extend({
+      by: z.enum(GROUP_BY).default('category').describe('payee is the merchant, person or other account'),
+      across: z.enum(GROUP_BY).optional().describe('A second grouping as columns, such as year'),
+      compare_with: z.strictObject({ from: date, to: date }).optional().describe('An earlier period of the same length'),
+      counting: z.enum(COUNTING).default('spending'),
+      limit: page.limit,
+    }),
+    ({ by, across, compare_with, counting, limit, ...ask }) =>
+      report(engine(), { ask, by, across, compare: compare_with, counting, limit }),
+  );
+
+  add(
+    'get_balances',
+    'read',
+    'Balances over time',
+    'What each account held, or was owed on a card, at the end of given days, and all of them together.',
+    z.object({ dates: z.array(date).min(1).max(60), account: recordRef.optional() }),
+    ({ dates, account }) => balancesAt(engine(), dates, account === undefined ? null : new Finder(engine()).accounts([account])),
+  );
+
+  add(
+    'read_document',
+    'read',
+    'Read a document',
+    'The content of a stored document: text as text, a picture as a picture, and a PDF or other file as the file. IDs come from get_transaction and list_records.',
+    z.object({ id: z.string(), from_character: z.number().int().min(0).default(0) }),
+    ({ id, from_character }) => documents.read(id, from_character),
   );
 
   add(
     'list_records',
     'read',
     'List records',
-    'Merchants, items, documents, budgets, recurring payments, observed balances or archived accounts, by name.',
+    'Merchants, items, documents, budgets, recurring payments, all accounts with the closed ones, or balances noted from statements.',
     z.object({
-      kind: z.enum(['merchants', 'items', 'documents', 'budgets', 'recurring', 'accounts']),
+      kind: z.enum(['merchants', 'items', 'documents', 'budgets', 'recurring', 'accounts', 'noted_balances']),
       text: z.string().max(200).optional(),
       ...page,
     }),
@@ -263,6 +254,15 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
                 ...status.period,
               };
             }),
+        noted_balances: () =>
+          data.snapshots
+            .filter((row) => has(data.source.get(row.payment_source_id)?.name))
+            .map((row) => ({
+              account: data.source.get(row.payment_source_id)?.name,
+              date: localDate(row.snapshot_date, current.zone),
+              balance: toInput(row.balance_minor, row.currency),
+              note: row.description ?? undefined,
+            })),
         recurring: () =>
           data.recurring
             .filter((row) => has(data.expense.get(row.expense_id)?.title))
@@ -464,7 +464,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
       const current = engine();
       const { data } = current;
       const groups = new Map<string, { merchant: string | null; count: number; total: number; ids: string[]; example: string }>();
-      for (const row of find(current, { from, to, uncategorized: true })) {
+      for (const row of find({ from, to, uncategorized: true })) {
         const expense = data.expense.get(row.expense_id ?? '');
         const merchant = data.platform.get(expense?.platform_id ?? '')?.name ?? null;
         const title = expense?.title ?? row.description ?? '';
@@ -515,7 +515,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     }),
     ({ ids, filter: ask, expected_count, set }) => {
       if (!ids && !ask) fail('Give ids or a filter');
-      const rows = ids ? ids.map(event) : find(engine(), search(ask ?? filter.parse({})));
+      const rows = ids ? ids.map(event) : find(ask ?? {});
       if (!ids && expected_count === undefined)
         fail(`This filter finds ${rows.length} transactions. Repeat with expected_count: ${rows.length} to change them.`);
       if (expected_count !== undefined && rows.length !== expected_count)
@@ -582,7 +582,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     'add_items',
     'write',
     'Add items',
-    'Adds the items of an order to a purchase that has none. With charges and discount they must come to what was paid.',
+    'Adds the items of an order to a purchase that has none. With charges and discount they must come to what was paid. Items with categories split the purchase among them.',
     z.object({
       id: z.string(),
       items: z.array(itemSchema).min(1).max(200),
@@ -644,7 +644,7 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     z.object({ from: date.optional(), to: date.optional(), limit: z.number().int().min(1).max(100).default(30) }),
     ({ from, to, limit }) => {
       const current = engine();
-      const rows = find(current, { from, to });
+      const rows = find({ from, to });
       const day = (row: M.Tx): string => localDate(when(row), current.zone);
       const single = rows.filter((row) => row.entries.length === 1);
       const byAmount = new Map<string, M.Tx[]>();
@@ -692,12 +692,12 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
         )
         .slice(0, limit)
         .map((row) => {
-          const candidates = find(current, {
+          const candidates = find({
             type: 'PURCHASE',
             from: addDays(day(row), -120),
             to: day(row),
-            accountId: row.entries[0]?.payment_source_id,
-            min: row.amount_minor,
+            account: row.entries[0]?.payment_source_id,
+            min_amount: toInput(current.amountIn(row) ?? 0, current.currency),
           })
             .filter(
               (purchase) =>

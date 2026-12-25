@@ -62,6 +62,14 @@ Then start `claude` in the folder with the documents, type `/mcp`, choose **expe
 
 **Checks.** The lines of a statement must add up to its balances. For every account the server says which months are missing and from which statement on the ledger differs.
 
+**Ask about your money.** The assistant can filter by period, account, merchant, category, item, amount and more, leave things out, and compare two periods. The server adds everything up by the same rules as the app. For example:
+
+> - How much did I spend on my credit cards last month, without Amazon?
+> - How much went into my PPF account in the last three months?
+> - Which spending went up compared with last year?
+
+Answers are only as complete as the ledger. The assistant can tell you which statements are missing. It also doesn't know who is a friend, so name the person.
+
 **Undo.** **More → AI agents → Imported files** takes back a single file. Payments that something else also shows stay. Nothing is ever deleted: a cancelled entry stays in the history and counts nowhere.
 
 **Try it on your own computer first.** The web app also runs without a domain. Then the assistant must run on the same computer:

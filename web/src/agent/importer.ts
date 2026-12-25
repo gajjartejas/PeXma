@@ -192,7 +192,12 @@ export class Importer {
     const event = this.context.sql.one<M.TxRow>('SELECT * FROM financial_transaction WHERE id = ?', id);
     if (!event) throw new LedgerError(`There is no transaction ${id}`);
     const row = { items: [...items], charges, ...(discount !== undefined && { discount }) };
-    this.writer.addLines(id, this.linesOf({ row, currency: event.currency, amount: event.amount_minor }, this.known()));
+    const lines = this.linesOf({ row, currency: event.currency, amount: event.amount_minor }, this.known());
+    this.context.sql.write(() => {
+      const chosen = this.categoryChosen(id);
+      this.writer.addLines(id, lines);
+      if (!chosen) this.splitByItems(id);
+    });
   }
 
   private get zone(): string {
@@ -742,6 +747,7 @@ export class Importer {
     const wins = untouched && RANK[kind] > named.rank;
     const title = wins && (row.title || row.merchant) ? this.titleOf(line) : null;
     const isPurchase = found.type === 'PURCHASE';
+    const chosen = this.categoryChosen(found.id);
     const category = isPurchase || found.sides === 1 ? this.categoryOf(line, names) : null;
     const has =
       this.context.sql.one('SELECT 1 FROM category_allocation WHERE transaction_id = ? LIMIT 1', found.id) !== undefined;
@@ -758,13 +764,58 @@ export class Importer {
     if (title !== null) this.files.setNamed(found.id, { title, rank: RANK[kind] });
     if (isPurchase && (row.items?.length ?? 0) > 0) {
       try {
-        this.context.sql.db.transaction(() => this.writer.addLines(found.id, this.linesOf(line, names)))();
+        this.context.sql.db.transaction(() => {
+          this.writer.addLines(found.id, this.linesOf(line, names));
+          if (!chosen) this.splitByItems(found.id);
+        })();
       } catch (error) {
         if (!(error instanceof LedgerError)) throw error;
         return `matched, but its items were not added: ${error.message}`;
       }
     }
     return undefined;
+  }
+
+  /** Whether someone set the category after the payment was entered. */
+  private categoryChosen(id: string): boolean {
+    const { sql } = this.context;
+    return sql.one("SELECT 1 FROM audit_log WHERE entity_id = ? AND description = 'Categories split' LIMIT 1", id) !== undefined;
+  }
+
+  /**
+   * An order of a face wash and a mouse belongs to two categories, and the items say which. Items without a category go to
+   * that of the purchase. Delivery and the like are shared among them all.
+   */
+  private splitByItems(id: string): void {
+    const { sql } = this.context;
+    const event = sql.one<{ amount: number; expense: string | null }>(
+      'SELECT amount_minor AS amount, expense_id AS expense FROM financial_transaction WHERE id = ?',
+      id,
+    );
+    const before = sql.all<{ id: string }>(
+      'SELECT DISTINCT category_id AS id FROM category_allocation WHERE transaction_id = ?',
+      id,
+    );
+    if (!event?.expense || before.length > 1) return;
+    const current = before[0]?.id ?? null;
+    type Line = { quantity: number; price: number | null; discount: number | null; service: number; category: string | null };
+    const lines = sql.all<Line>(
+      `SELECT l.quantity, l.unit_price_minor AS price, l.discount_minor AS discount, i.category = 'SERVICE' AS service,
+              (SELECT c.category_id FROM item_category c JOIN category k ON k.id = c.category_id
+               WHERE c.item_id = i.id AND k.archived_at IS NULL ORDER BY c.rowid LIMIT 1) AS category
+       FROM expense_item l JOIN item i ON i.id = l.item_id WHERE l.expense_id = ?`,
+      event.expense,
+    );
+    if (lines.every((line) => line.category === null)) return;
+    const worth = new Map<string, number>();
+    for (const line of lines) {
+      const category = line.category ?? (line.service ? null : current);
+      if (category === null && !line.service) return; // Nobody said what part of it is for, so the whole stays open.
+      if (category !== null)
+        worth.set(category, (worth.get(category) ?? 0) + (lineTotal(line.quantity, line.price, line.discount) ?? 0));
+    }
+    const shares = allocate(event.amount, [...worth]).filter(([, share]) => share > 0);
+    if (shares.length > 1 || (shares[0] && shares[0][0] !== current)) this.writer.splitCategories(id, shares);
   }
 
   /** Notes which line of which file a payment stands for, and the numbers that identify it. */
@@ -942,6 +993,7 @@ export class Importer {
       attachments: [],
     };
     this.writer.postPurchase({ ...draft, lines: row.items?.length ? this.linesOf(line, names) : [] });
+    if (row.items?.length) this.splitByItems(about.id);
     if (platformId !== null && row.category !== undefined && about.categoryId !== null) names.learn(platformId, about.categoryId);
   }
 

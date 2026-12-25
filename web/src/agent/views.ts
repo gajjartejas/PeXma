@@ -1,19 +1,14 @@
 import type { Context } from '../context.js';
 import * as M from '../db/model.js';
 import { toInput } from '../money.js';
-import { type Engine, isLive } from '../reporting/engine.js';
+import type { Engine } from '../reporting/engine.js';
 import { type Snapshot, when } from '../reporting/snapshot.js';
-import { addDays, type DateRange, localDate, monthOf } from '../time.js';
+import { localDate } from '../time.js';
+import { full } from './ask.js';
 
 /** The ledger as agents read it: names beside IDs, decimal amounts, and nothing that is empty. */
 
 type Json = Readonly<Record<string, unknown>>;
-const full = (row: Json): Json =>
-  Object.fromEntries(
-    Object.entries(row).filter(
-      ([, value]) => value !== null && value !== undefined && !(Array.isArray(value) && value.length === 0),
-    ),
-  );
 
 export const accountView = (row: M.Source): Json =>
   full({
@@ -47,7 +42,8 @@ const categoryOf = (data: Snapshot, event: M.Tx): string | string[] | null => {
   return paths.length > 1 ? paths : (paths[0] ?? null);
 };
 
-export function transactionView(engine: Engine, event: M.Tx): Json {
+/** With a part when only some of the payment is what was asked for, such as one item of an order. */
+export function transactionView(engine: Engine, event: M.Tx, part: string | null = null): Json {
   const { data } = engine;
   const expense = event.expense_id === null ? undefined : data.expense.get(event.expense_id);
   const method = event.entries
@@ -60,6 +56,7 @@ export function transactionView(engine: Engine, event: M.Tx): Json {
     status: event.status,
     title: expense?.title ?? event.description,
     amount: toInput(event.amount_minor, event.currency),
+    part_that_matches: part,
     currency: event.currency,
     merchant: data.platform.get(expense?.platform_id ?? '')?.name,
     category: categoryOf(data, event),
@@ -120,6 +117,13 @@ export function detailView(context: Context, engine: Engine, event: M.Tx): Json 
       ...(data.linksFrom.get(event.id) ?? []).map((row) => link(row.target_transaction_id, M.LINK_TYPE[row.type])),
       ...(data.linksTo.get(event.id) ?? []).map((row) => link(row.source_transaction_id, `${M.LINK_TYPE[row.type]} this`)),
     ],
+    changes: context.sql
+      .all<M.AuditRow>(
+        'SELECT * FROM audit_log WHERE entity_id IN (?, ?) ORDER BY created_at DESC, rowid DESC LIMIT 30',
+        event.id,
+        event.expense_id ?? event.id,
+      )
+      .map((row) => full({ at: row.created_at, what: M.AUDIT_ACTION[row.action], note: row.description })),
     imported_from: context.imports.evidenceOf(event.id).map((row) => ({
       file: context.imports.file(row.file_id)?.name,
       file_id: row.file_id,
@@ -128,96 +132,3 @@ export function detailView(context: Context, engine: Engine, event: M.Tx): Json 
     })),
   });
 }
-
-export interface Search {
-  readonly text?: string | undefined;
-  readonly from?: string | undefined;
-  readonly to?: string | undefined;
-  readonly accountId?: string | undefined;
-  readonly categoryId?: string | undefined;
-  readonly merchantId?: string | undefined;
-  readonly type?: M.TxType | undefined;
-  readonly status?: M.TxStatus | undefined;
-  readonly min?: number | undefined;
-  readonly max?: number | undefined;
-  readonly uncategorized?: boolean | undefined;
-  readonly withoutDocuments?: boolean | undefined;
-  readonly withoutMerchant?: boolean | undefined;
-}
-
-export const isUncategorized = (event: M.Tx): boolean =>
-  ['PURCHASE', 'REFUND'].includes(event.type) && isLive(event) && event.allocations.length === 0 && event.labels.length === 0;
-
-/** Transactions that match everything asked, newest first. Cancelled ones only when asked for. */
-export function find(engine: Engine, search: Search): M.Tx[] {
-  const { data } = engine;
-  const list = search.text?.toLowerCase().split(/\s+/).filter(Boolean) ?? [];
-  const wanted = search.categoryId === undefined ? null : data.withDescendants(search.categoryId);
-  return data.events.filter((event) => {
-    if (search.status ? event.status !== search.status : !isLive(event)) return false;
-    if (search.type && event.type !== search.type) return false;
-    if (search.from || search.to) {
-      const date = localDate(when(event), engine.zone);
-      if ((search.from && date < search.from) || (search.to && date > search.to)) return false;
-    }
-    if (search.accountId && !event.entries.some((entry) => entry.payment_source_id === search.accountId)) return false;
-    if (search.min !== undefined && event.amount_minor < search.min) return false;
-    if (search.max !== undefined && event.amount_minor > search.max) return false;
-    const expense = event.expense_id === null ? undefined : data.expense.get(event.expense_id);
-    if (search.merchantId && expense?.platform_id !== search.merchantId) return false;
-    if (search.withoutMerchant && (event.type !== 'PURCHASE' || expense?.platform_id)) return false;
-    if (search.uncategorized && !isUncategorized(event)) return false;
-    if (wanted && ![...event.allocations.map((row) => row.category_id), ...event.labels].some((id) => wanted.has(id)))
-      return false;
-    if (search.withoutDocuments && event.attachmentIds.length + (expense?.attachmentIds.length ?? 0) > 0) return false;
-    if (list.length === 0) return true;
-    const text = engine.searchText(event);
-    return list.every((word) => text.includes(word));
-  });
-}
-
-export const REPORT_BY = ['category', 'subcategory', 'merchant', 'account', 'month', 'year'] as const;
-
-/** Net spending in groups. Refunds and cashback are taken off, transfers and card payments never count. */
-export function report(engine: Engine, range: DateRange, by: (typeof REPORT_BY)[number]): Json {
-  const { data } = engine;
-  const money = (minor: number): string => toInput(minor, engine.currency);
-  const total = engine.total(range);
-  const groups = new Map<string, { net: number; count: number }>();
-  const add = (name: string, net: number, count = 1): void => {
-    const group = groups.get(name) ?? { net: 0, count: 0 };
-    groups.set(name, { net: group.net + net, count: group.count + count });
-  };
-  if (by === 'category' || by === 'subcategory')
-    for (const line of engine.byCategory(range, undefined, by === 'category'))
-      add(line.id === null ? 'Uncategorized' : data.categoryPath(line.id), line.net, line.count);
-  else
-    for (const { event, signed } of engine.impacts(range)) {
-      if (signed === null) continue;
-      const date = localDate(when(event), engine.zone);
-      const name =
-        by === 'month'
-          ? date.slice(0, 7)
-          : by === 'year'
-            ? date.slice(0, 4)
-            : by === 'account'
-              ? (data.source.get(event.entries[0]?.payment_source_id ?? '')?.name ?? 'Account')
-              : (data.platform.get(data.effectiveExpense(event)?.platform_id ?? '')?.name ?? 'No merchant');
-      add(name, signed);
-    }
-  const timed = by === 'month' || by === 'year';
-  const rows = [...groups].sort(([a, x], [b, y]) => (timed ? (a < b ? -1 : 1) : y.net - x.net));
-  return full({
-    from: range.from,
-    to: range.to,
-    currency: engine.currency,
-    net_spending: money(total.net),
-    spent: money(total.charges),
-    refunds_and_cashback: money(total.credits),
-    without_value_in_this_currency: total.incomplete || null,
-    groups: rows.slice(0, 200).map(([name, group]) => ({ name, net: money(group.net), transactions: group.count })),
-    more_groups: rows.length > 200 ? rows.length - 200 : null,
-  });
-}
-
-export const lastMonth = (today: string): DateRange => monthOf(addDays(monthOf(today).from, -1));
