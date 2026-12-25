@@ -67,8 +67,11 @@ Then start `claude` in the folder with the documents, type `/mcp`, choose **expe
 > - How much did I spend on my credit cards last month, without Amazon?
 > - How much went into my PPF account in the last three months?
 > - Which spending went up compared with last year?
+> - Which recharges and bills are due or overdue, such as electricity and gas?
 
 Answers are only as complete as the ledger. The assistant can tell you which statements are missing. It also doesn't know who is a friend, so name the person.
+
+Bills that were paid regularly are found by themselves, also when the amount differs each month. A bill counts as overdue only if the ledger has later payments from the same account. Otherwise the statement may simply be missing, and the assistant says so.
 
 **Undo.** **More → AI agents → Imported files** takes back a single file. Payments that something else also shows stay. Nothing is ever deleted: a cancelled entry stays in the history and counts nowhere.
 

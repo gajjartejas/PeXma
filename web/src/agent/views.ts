@@ -3,7 +3,8 @@ import * as M from '../db/model.js';
 import { toInput } from '../money.js';
 import type { Engine } from '../reporting/engine.js';
 import { type Snapshot, when } from '../reporting/snapshot.js';
-import { localDate } from '../time.js';
+import { type Due, type Rhythm, upcoming } from '../reporting/upcoming.js';
+import { addDays, daysBetween, localDate, now } from '../time.js';
 import { full } from './ask.js';
 
 /** The ledger as agents read it: names beside IDs, decimal amounts, and nothing that is empty. */
@@ -131,4 +132,65 @@ export function detailView(context: Context, engine: Engine, event: M.Tx): Json 
       date: row.date,
     })),
   });
+}
+
+const every = ({ frequency, days }: Rhythm): string => (frequency === 'CUSTOM' ? `Every ${days} days` : M.FREQUENCY[frequency]);
+
+/** What is due, what should have been paid by now, and what only looks so because the statements end before it. */
+export function upcomingView(engine: Engine, days: number): Json {
+  const { data, zone, currency } = engine;
+  const today = localDate(now(), zone);
+  const until = addDays(today, days);
+  const { dues, stopped, cards } = upcoming(engine, today);
+  const view = (row: Due): Json => {
+    const expense = data.expense.get(row.last?.expense_id ?? '');
+    return full({
+      title: row.title,
+      merchant: data.platform.get(expense?.platform_id ?? '')?.name,
+      category: row.last && categoryOf(data, row.last),
+      due: row.due,
+      in_days: daysBetween(today, row.due),
+      expected: toInput(row.expected, row.currency),
+      usually_between: row.between?.map((minor) => toInput(minor, row.currency)),
+      currency: row.currency === currency ? null : row.currency,
+      repeats: every(row.rhythm),
+      account: data.source.get(row.sourceId ?? '')?.name,
+      last_paid: row.last && {
+        id: row.last.id,
+        date: localDate(when(row.last), zone),
+        amount: toInput(row.last.amount_minor, row.last.currency),
+      },
+      payments: row.payments,
+      known_from: row.scheduleId === null ? 'earlier payments' : 'schedule',
+      schedule_id: row.scheduleId,
+    });
+  };
+  const soon = dues.filter((row) => row.state === 'upcoming' && row.due <= until);
+  const overdue = dues.filter((row) => row.state === 'overdue');
+  const unknown = dues.filter((row) => row.state === 'unknown');
+  const pending = data.events.filter((event) => event.status === 'PENDING');
+  const sum = [...overdue, ...soon].reduce((all, row) => all + (row.currency === currency ? row.expected : 0), 0);
+  return {
+    today,
+    until,
+    expected_in_all: toInput(sum, currency),
+    overdue: overdue.map(view),
+    coming: soon.map(view),
+    ...full({
+      passed_but_statement_missing: unknown.map((row) => ({ ...view(row), ledger_knows_account_until: row.knownUntil })),
+      card_bills: cards
+        .filter((row) => row.due <= until)
+        .map((row) =>
+          full({
+            account: row.source.name,
+            due: row.due,
+            in_days: daysBetween(today, row.due),
+            left_to_pay: toInput(row.left, row.source.currency),
+            statement_of: row.statement,
+          }),
+        ),
+      entered_as_pending: pending.slice(0, 50).map((event) => transactionView(engine, event)),
+      maybe_stopped: stopped.slice(0, 20).map(view),
+    }),
+  };
 }

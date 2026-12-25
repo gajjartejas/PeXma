@@ -7,6 +7,7 @@ import { type Classification, LedgerError, newId, type Posting } from '../ledger
 import type { PurchaseDraft, PurchaseLine } from '../ledger/writer.js';
 import { allocate, formatMoney, lineTotal } from '../money.js';
 import { balanceEffect } from '../reporting/engine.js';
+import { paidSchedules } from '../reporting/upcoming.js';
 import { addDays, bounds, daysBetween, instantAt, instantFor, type LocalDate, localDate, startOfDay } from '../time.js';
 import {
   type EvidenceOfFile,
@@ -251,8 +252,19 @@ export class Importer {
       } finally {
         this.remembered();
       }
+      if (totals.saved + totals.matched > 0) this.settleSchedules(input.rows);
       return this.finish(file.id, input.more === true, totals, open, notes);
     });
+  }
+
+  /** A schedule whose payment arrives in a statement moves on, as it does when the owner records the payment. */
+  private settleSchedules(rows: readonly Row[]): void {
+    const first = this.context.sql.one<{ due: string | null }>(
+      "SELECT min(next_due_date) AS due FROM recurring_expense WHERE status = 'ACTIVE' AND frequency <> 'ONE_TIME'",
+    )?.due;
+    if (!first || rows.every((row) => daysBetween(row.date, first.slice(0, 10)) > 185)) return; // Too old to pay for any of them.
+    for (const { id, times } of paidSchedules(this.context.engine()))
+      for (let time = 0; time < times; time++) this.writer.advanceRecurring(id);
   }
 
   private finish(

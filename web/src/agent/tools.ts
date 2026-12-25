@@ -28,7 +28,7 @@ import {
   rowSchema,
 } from './rows.js';
 import { coverage } from './status.js';
-import { accountView, detailView, documentView, transactionView } from './views.js';
+import { accountView, detailView, documentView, transactionView, upcomingView } from './views.js';
 
 const keys = <T extends string>(labels: Readonly<Record<T, string>>) => Object.keys(labels) as [T, ...T[]];
 const page = {
@@ -187,6 +187,15 @@ export function mcpServer(context: Context, importer: Importer, agent: Agent): M
     }),
     ({ by, across, compare_with, counting, limit, ...ask }) =>
       report(engine(), { ask, by, across, compare: compare_with, counting, limit }),
+  );
+
+  add(
+    'get_upcoming',
+    'read',
+    'Upcoming and overdue payments',
+    'Bills, recharges, subscriptions, rent and card bills that are due or overdue: from schedules, and from payments that have been regular, such as an electricity bill that differs each month. Also payments entered as pending. Expected amounts are not spending.',
+    z.object({ days: z.number().int().min(1).max(400).default(30) }),
+    ({ days }) => upcomingView(engine(), days),
   );
 
   add(

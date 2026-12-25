@@ -8,6 +8,7 @@ To answer a question about spending, use get_report. It takes every filter, also
 - a kind of thing: category if there is one, else text or item with several words for it, such as ["face wash", "sunscreen"]. by item shows what was counted, and text with uncategorized shows what the category misses.
 - money sent to people or into PPF: counting money_out, by payee, with text, type or other_account. The ledger does not know who is a friend: ask, or show the payees.
 - what went up: compare_with an earlier period of the same length. Where to save: that, by necessity, by subscription, and by merchant.
+- what is due, such as a recharge, electricity, gas or a card bill: get_upcoming. Bills in passed_but_statement_missing may be paid: say so. Offer save_recurring for those known only from earlier payments, so that the phone reminds the owner.
 filter_meant in the answer lists the records that your names stood for. Tell the owner when it leaves out something similar, when payments are pending, or when get_import_status shows missing months.
 Before importing any document, read get_import_guide: it shows how to send thousands of files from a script instead of through the conversation.
 Nothing is deleted. A mistaken entry is cancelled and stays in the history. A whole file can be undone with undo_import.
