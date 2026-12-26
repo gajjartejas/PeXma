@@ -74,7 +74,7 @@ export function homeRoutes(web: Web, router: Router): void {
   web.get(router, '/', (view) => {
     const activity = view.engine.activity(view.range, view.filter);
     return page(view, {
-      title: 'My Expenses',
+      title: 'PeXma',
       context: rangeText(view),
       tab: 'home',
       tools: tool('/search', 'Search expenses', 'search'),

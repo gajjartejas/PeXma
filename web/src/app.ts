@@ -16,8 +16,8 @@ import { banner, buttonLink } from './views/ui.js';
 import { HttpError, Web } from './web/http.js';
 
 const MANIFEST = JSON.stringify({
-  name: 'My Expenses',
-  short_name: 'Expenses',
+  name: 'PeXma',
+  short_name: 'PeXma',
   start_url: '/',
   display: 'standalone',
   background_color: '#141318',

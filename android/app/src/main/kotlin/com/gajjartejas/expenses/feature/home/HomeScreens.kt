@@ -89,7 +89,7 @@ fun HomeScreen(nav: NavController) {
     } ?: run { Loading(); return }
 
     LedgerScaffold(
-        title = "My Expenses",
+        title = "PeXma",
         context = "${LedgerDates.range(range)} · posted, in ${settings.reportingCurrency}",
         actions = { IconButton(onClick = { nav.navigate(SearchRoute) }) { Icon(Icons.Outlined.Search, contentDescription = "Search expenses") } },
         floatingActionButton = {

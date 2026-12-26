@@ -164,7 +164,7 @@ describe('the addresses of the API', () => {
 
   it('speaks the protocol, in events or in plain JSON', async () => {
     const hello = await send(server, token, HELLO);
-    expect(hello.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'my-expenses' } });
+    expect(hello.body.result).toMatchObject({ protocolVersion: '2025-06-18', serverInfo: { name: 'pexma' } });
     const ping = { jsonrpc: '2.0', id: 7, method: 'ping' };
     expect(await send(server, token, ping)).toEqual({
       status: 200,

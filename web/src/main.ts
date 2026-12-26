@@ -8,7 +8,7 @@ const config = loadConfig();
 const context = new Context(config);
 context.engine(); // Reads the ledger now, so that a large one does not keep the first visitor waiting.
 const server = createApp(context).listen({ port: config.port, ...(config.host !== null && { host: config.host }) }, () => {
-  console.log(`My Expenses is ready on port ${config.port}, for ${config.origin}`);
+  console.log(`PeXma is ready on port ${config.port}, for ${config.origin}`);
   if (context.auth.setupCode !== null)
     console.log(
       `\n  Setup code: ${context.auth.setupCode}\n  Open ${config.origin}/setup and enter it to choose your password.\n`,

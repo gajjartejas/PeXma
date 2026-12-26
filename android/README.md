@@ -2,7 +2,7 @@
 
 | | ID | Name on the phone | Key |
 | --- | --- | --- | --- |
-| Real app | `com.gajjartejas.expenses` | My Expenses | Your release key |
+| Real app | `com.gajjartejas.expenses` | PeXma | Your release key |
 | Test app | `com.gajjartejas.expenses.debug` | Expenses Test | This computer’s debug key |
 
 They are separate apps with separate data, so both fit on one phone. Only the test app offers the example ledger.

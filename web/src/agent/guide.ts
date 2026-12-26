@@ -1,6 +1,6 @@
 /** What an agent reads about the ledger. Short in the instructions, and in full when it starts to import. */
 
-export const INSTRUCTIONS = `My Expenses is one person's ledger: accounts, payments, purchases with their items, refunds, cashback, budgets and documents.
+export const INSTRUCTIONS = `PeXma (Personal Expense Manager) is one person's ledger: accounts, payments, purchases with their items, refunds, cashback, budgets and documents.
 Amounts are decimal strings in whole currency units. Dates are YYYY-MM-DD in the ledger's time zone.
 Start with get_overview.
 To answer a question about spending, use get_report. It takes every filter, also several values and an exclude, so never add up lists yourself:

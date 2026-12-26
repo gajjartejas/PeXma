@@ -44,7 +44,7 @@ export interface Page {
 
 const shell = (assets: Assets, theme: View['theme'], title: string, body: Content, kind = ''): Html => html`<!doctype html>
 <html lang="en"${attrs({ 'data-theme': theme === 'system' ? null : theme })}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>${title} · My Expenses</title><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">
+<title>${title} · PeXma</title><meta name="robots" content="noindex"><meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="${assets.css}"><link rel="icon" href="/icon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><script src="${assets.js}" defer></script></head>
 <body class="${kind}">${body}</body></html>`;
 

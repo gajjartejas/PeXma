@@ -31,7 +31,7 @@ export function oauthRoutes(context: Context): Router {
     authorization_servers: [context.config.origin],
     scopes_supported: Object.values(SCOPES),
     bearer_methods_supported: ['header'],
-    resource_name: 'My Expenses',
+    resource_name: 'PeXma',
   });
   const server = ({ origin }: { readonly origin: string }) => ({
     issuer: origin,

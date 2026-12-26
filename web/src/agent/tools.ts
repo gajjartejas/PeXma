@@ -42,7 +42,7 @@ const owner = z.object({
 
 /** One MCP server for one request. An agent that may only read does not see the tools that write. */
 export function mcpServer(context: Context, importer: Importer, agent: Agent): McpServer {
-  const server = new McpServer({ name: 'my-expenses', title: 'My Expenses', version: '1.0.0' }, { instructions: INSTRUCTIONS });
+  const server = new McpServer({ name: 'pexma', title: 'PeXma', version: '1.0.0' }, { instructions: INSTRUCTIONS });
   const mayWrite = agent.scope.split(' ').includes(SCOPES.write);
   const { writer } = importer;
   const documents = new DocumentStore(context, importer);

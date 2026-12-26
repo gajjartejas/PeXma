@@ -49,7 +49,7 @@ ${field(values, 'repeat', 'Repeat password', { type: 'password', required: true,
   const login = (values: Fields) =>
     barePage(
       web.assets,
-      'My Expenses',
+      'PeXma',
       'Sign in to see your ledger.',
       html`<form method="post" action="/login" class="stack">
 <input type="hidden" name="next" value="${values.text('next')}">${field(values, 'password', 'Password', { type: 'password', required: true, extra: { autocomplete: 'current-password', autofocus: true } })}${submit('Sign in')}</form>`,

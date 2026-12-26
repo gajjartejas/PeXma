@@ -580,7 +580,7 @@ export function openapi(tools: readonly Tool[], shown: ReadonlyMap<string, Shown
   return {
     openapi: '3.1.0',
     info: {
-      title: 'My Expenses: API for AI agents',
+      title: 'PeXma: API for AI agents',
       version: '1.0.0',
       description: `An MCP server with ${tools.length} tools, OAuth 2.1 sign-in, and addresses for scripts that send many files.\n\nAmounts are decimal strings in whole currency units. Dates are YYYY-MM-DD in the time zone of the ledger. The examples are made up.\n\nThe server answers programs, and the pages of its own address. It refuses pages of other sites, so send requests from a program such as Postman or curl rather than from an online editor.`,
     },
